@@ -150,18 +150,10 @@ begin
     where not exists (select 1 from jsonb_array_elements(snapshot->'products') x where x->>'id'=p.id)) then
     raise exception 'Een bestaande product-ID ontbreekt in Excel';
   end if;
-  -- Exemplaren die uit de spreadsheet zijn gehaald en nooit zijn uitgeleend, verdwijnen ook hier.
-  delete from public.tablet_suitability t using public.inventory_units u
-    where t.unit_id=u.id
-      and not exists (select 1 from jsonb_array_elements(snapshot->'units') x where x->>'code'=u.code)
-      and not exists (select 1 from public.unit_allocations a where a.unit_id=u.id);
-  delete from public.inventory_units u
-    where not exists (select 1 from jsonb_array_elements(snapshot->'units') x where x->>'code'=u.code)
-      and not exists (select 1 from public.unit_allocations a where a.unit_id=u.id);
   select string_agg(u.code, ', ' order by u.code) into old_id from public.inventory_units u
     where not exists (select 1 from jsonb_array_elements(snapshot->'units') x where x->>'code'=u.code);
   if old_id is not null then
-    raise exception 'Exemplaren ontbreken in de spreadsheet maar zijn al eens uitgeleend: %. Zet ze terug met status afgevoerd.', old_id;
+    raise exception 'Deze exemplaren staan in het systeem maar ontbreken in de spreadsheet: %. Zet ze terug op het blad Exemplaren met status afgevoerd.', old_id;
   end if;
   old_id := null;
   for item in select * from jsonb_array_elements(snapshot->'products') loop
