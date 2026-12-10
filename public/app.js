@@ -106,7 +106,8 @@
     }).join("");
   }
   function productImage(product) {
-    return product.image ? '<img src="/assets/' + encodeURIComponent(product.image) + '" alt="' + esc(product.name) + '">' : '<span class="tablet-icon" aria-hidden="true">' + (product.kind === "software" ? "◈" : "▣") + '</span>';
+    var src = /^https:\/\//.test(product.image || "") ? product.image : "/assets/" + encodeURIComponent(product.image || "");
+    return product.image ? '<img src="' + esc(src) + '" alt="' + esc(product.name) + '">' : '<span class="tablet-icon" aria-hidden="true">' + (product.kind === "software" ? "◈" : "▣") + '</span>';
   }
   function renderCatalog() {
     var shown = products.filter(function (product) { return category === "Alles" || product.category === category; });
@@ -450,7 +451,14 @@
     if (!staffReady) return;
     var data = await api("/api/staff/requests?view=inventory");
     var sync = data.sync;
-    el("sync-status").innerHTML = sync ? '<p><strong>Laatste import:</strong> ' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '<br><strong>Resultaat:</strong> ' + esc(sync.state === "success" ? "Gepubliceerd" : "Niet gepubliceerd") + '</p>' : '<p>Er is nog geen Excel-versie verwerkt.</p>';
+    var syncHtml = '<p>Er is nog geen Excel-versie verwerkt.</p>';
+    if (sync) {
+      var ok = sync.state === "success";
+      var details = Array.isArray(sync.details) ? sync.details : [];
+      syncHtml = '<p><strong>Laatste synchronisatie:</strong> ' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '<br><strong>Resultaat:</strong> ' + (ok ? "Gepubliceerd ✓" : '<span class="sync-error">Niet gepubliceerd, de Excel bevat fouten</span>') + '</p>';
+      if (!ok && details.length) syncHtml += '<p>Pas dit aan in de Excel. Na opslaan probeert het systeem het binnen enkele minuten opnieuw.</p><ul class="sync-errors">' + details.slice(0, 20).map(function (line) { return '<li>' + esc(typeof line === "string" ? line : JSON.stringify(line)) + '</li>'; }).join("") + '</ul>';
+    }
+    el("sync-status").innerHTML = syncHtml;
     el("inventory-list").innerHTML = data.units.length ? data.units.map(function (unit) {
       var product = data.products.find(function (item) { return item.id === unit.product_id; });
       return '<div class="unit-card"><div><strong>' + esc(unit.code) + '</strong><small>' + esc(product ? product.name : unit.product_id) + ' · Excel: ' + esc(unit.source_status) + '</small></div></div>';

@@ -1,5 +1,5 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
-import { driveToken, fileBytes, fileMetadata, imageFiles, type DriveFile } from './drive.ts';
+import { driveToken, exportXlsx, fileBytes, fileMetadata, imageFiles, sourceHash, GOOGLE_SHEET, type DriveFile } from './drive.ts';
 import { parseWorkbook } from './parse.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
@@ -45,9 +45,14 @@ async function uploadImage(file: DriveFile, token: string): Promise<string> {
 
 async function recordError(hash: string, modified: string | undefined, message: string): Promise<void> {
   try {
+    // Zelfde fout bij dezelfde versie niet elke 2 minuten opnieuw opslaan.
+    const last = await database('catalog_sync_runs?select=source_hash,state,details&order=created_at.desc&limit=1');
+    const details = message.split('\n').slice(0,100);
+    if (last[0] && last[0].state === 'error' && last[0].source_hash === (hash || 'onbekend')
+        && JSON.stringify(last[0].details) === JSON.stringify(details)) return;
     await database('catalog_sync_runs', 'POST', {
       source_hash: hash || 'onbekend', source_modified_at: modified || null,
-      state: 'error', details: message.split('\n').slice(0,100),
+      state: 'error', details,
     }, { Prefer: 'return=minimal' });
   } catch (error) {
     console.error('Synchronisatiefout kon niet worden opgeslagen:', error);
@@ -66,9 +71,7 @@ Deno.serve(async request => {
     metadata = await fileMetadata(workbookId, token);
     if (!metadata.parents?.includes(sourceFolderId))
       throw new Error('Het Excel-bestand staat niet in de ingestelde gedeelde bronmap.');
-    if (metadata.mimeType !== 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || !metadata.md5Checksum)
-      throw new Error('De bron moet één opgeslagen .xlsx-bestand zijn.');
-    const hash = metadata.md5Checksum;
+    const hash = sourceHash(metadata);
     const states = await database('catalog_sync_state?select=observed_hash,observed_at,published_hash&singleton=eq.true');
     const state = states[0];
     if (!state) throw new Error('Synchronisatiestatus ontbreekt in Supabase.');
@@ -80,9 +83,9 @@ Deno.serve(async request => {
     }
     if (!state.observed_at || Date.now() - new Date(state.observed_at).getTime() < 110000)
       return response({ state: 'waiting_for_stable_save' });
-    const bytes = await fileBytes(workbookId, token);
+    const bytes = metadata.mimeType === GOOGLE_SHEET ? await exportXlsx(workbookId, token) : await fileBytes(workbookId, token);
     const afterDownload = await fileMetadata(workbookId, token);
-    if (afterDownload.md5Checksum !== hash) return response({ state: 'changed_during_download' });
+    if (sourceHash(afterDownload) !== hash) return response({ state: 'changed_during_download' });
     const snapshot = await parseWorkbook(bytes);
     const images = await imageFiles(imageFolderId, token);
     const urls = new Map<string,string>();
@@ -100,7 +103,9 @@ Deno.serve(async request => {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error('Catalogussynchronisatie:', message);
-    await recordError(metadata?.md5Checksum || '', metadata?.modifiedTime, message);
+    let failedHash = '';
+    try { failedHash = metadata ? sourceHash(metadata) : ''; } catch { failedHash = metadata?.id || ''; }
+    await recordError(failedHash, metadata?.modifiedTime, message);
     return response({ state: 'error', error: message.split('\n').slice(0,10) }, 422);
   }
 });

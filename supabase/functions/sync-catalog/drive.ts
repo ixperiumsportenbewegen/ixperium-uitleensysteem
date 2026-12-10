@@ -36,7 +36,9 @@ export async function driveToken(rawAccount: string): Promise<string> {
   return data.access_token;
 }
 
-export type DriveFile = { id: string; name: string; mimeType: string; md5Checksum?: string; modifiedTime?: string; size?: string; parents?: string[] };
+export type DriveFile = { id: string; name: string; mimeType: string; md5Checksum?: string; modifiedTime?: string; size?: string; parents?: string[]; version?: string };
+export const GOOGLE_SHEET = 'application/vnd.google-apps.spreadsheet';
+export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 export async function driveJson(path: string, token: string): Promise<any> {
   const response = await fetch(`https://www.googleapis.com/drive/v3/${path}`, {
@@ -47,7 +49,7 @@ export async function driveJson(path: string, token: string): Promise<any> {
 }
 
 export async function fileMetadata(fileId: string, token: string): Promise<DriveFile> {
-  return driveJson(`files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,md5Checksum,modifiedTime,size,parents&supportsAllDrives=true`, token);
+  return driveJson(`files/${encodeURIComponent(fileId)}?fields=id,name,mimeType,md5Checksum,modifiedTime,size,parents,version&supportsAllDrives=true`, token);
 }
 
 export async function fileBytes(fileId: string, token: string): Promise<Uint8Array> {
@@ -72,4 +74,23 @@ export async function imageFiles(folderId: string, token: string): Promise<Map<s
     next = page.nextPageToken || '';
   } while (next);
   return files;
+}
+
+// Een Google Spreadsheet heeft geen bestandsinhoud in Drive; laat Google er een .xlsx van maken.
+export async function exportXlsx(fileId: string, token: string): Promise<Uint8Array> {
+  const response = await fetch(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(fileId)}/export?mimeType=${encodeURIComponent(XLSX)}&supportsAllDrives=true`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) throw new Error(`Google Spreadsheet exporteren mislukt (${response.status}).`);
+  return new Uint8Array(await response.arrayBuffer());
+}
+
+// Vaste vingerafdruk van de huidige versie: md5 voor een .xlsx, versienummer voor een Google Spreadsheet.
+export function sourceHash(file: DriveFile): string {
+  if (file.mimeType === GOOGLE_SHEET) {
+    if (!file.version) throw new Error('Google Spreadsheet zonder versienummer.');
+    return `gsheet-${file.id}-v${file.version}`;
+  }
+  if (file.mimeType === XLSX && file.md5Checksum) return file.md5Checksum;
+  throw new Error('De bron moet een Google Spreadsheet of een .xlsx-bestand zijn (geen .xlsm of ander formaat).');
 }
