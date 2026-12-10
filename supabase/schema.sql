@@ -188,7 +188,7 @@ begin
       source_status=excluded.source_status,checked_on=excluded.checked_on,note=excluded.note,updated_at=now();
     unit_count := unit_count + 1;
   end loop;
-  delete from public.tablet_suitability;
+  delete from public.tablet_suitability where true; -- pg_safeupdate eist een WHERE
   for item in select * from jsonb_array_elements(snapshot->'compatibility') loop
     select id into uid from public.inventory_units where code=item->>'code' and product_id='ix-ipad';
     if uid is null then raise exception 'Onbekende tablet %', item->>'code'; end if;
