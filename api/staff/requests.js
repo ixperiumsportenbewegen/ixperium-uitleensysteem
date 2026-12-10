@@ -1,4 +1,4 @@
-import {handle,json,requireStaff,db,QUEST,isOverdue} from '../../lib/index.js';
+import {handle,json,requireStaff,db,isOverdue} from '../../lib/index.js';
 const FIELDS='unit_issue_ack_at,unit_issue_ack_by,modified_at,modified_by,id,code,borrower_name,borrower_email,pickup_at,return_at,status,created_at,prepared_at,prepared_by,issued_at,issued_by,returned_at,returned_by,return_note,staff_note';
 export default handle(async(req,res)=>{
   const email=await requireStaff(req);
@@ -35,7 +35,7 @@ export default handle(async(req,res)=>{
   const names=new Map(catalog.map(p=>[p.id,p.name]));
   const usable=await db('inventory_units',{query:'select=product_id&source_status=eq.inzetbaar&temporarily_blocked=eq.false'});
   const counts=usable.reduce((m,u)=>m.set(u.product_id,(m.get(u.product_id)||0)+1),new Map());
-  const products=catalog.filter(p=>p.inventory_checked&&p.catalog_visible&&p.content_approved&&counts.get(p.id)).map(p=>({id:p.id,name:p.name,total:counts.get(p.id)}));
+  const products=catalog.filter(p=>p.catalog_visible&&p.content_approved&&counts.get(p.id)).map(p=>({id:p.id,name:p.name,total:counts.get(p.id)}));
   const unitIds=[...new Set(allocations.map(a=>a.unit_id))];
   const units=unitIds.length?await db('inventory_units',{query:`select=id,code,source_status,temporarily_blocked,updated_at&id=in.(${unitIds.join(',')})`}):[];
   const unitMap=new Map(units.map(u=>[u.id,u]));

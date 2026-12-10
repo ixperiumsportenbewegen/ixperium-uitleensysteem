@@ -7,10 +7,10 @@
   <title>iXperium uitleenproef</title>
   <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
   <link rel="stylesheet" href="/styles.css?v=14">
-  <script defer src="/app.js?v=17"></script>
+  <script defer src="/app.js?v=18"></script>
 </head>
 <body>
-  <div class="demo-ribbon">GESLOTEN ONLINE PROEF · Alleen Meta Quest 3 is aan te vragen</div>
+  <div class="demo-ribbon">GESLOTEN ONLINE PROEF · Materialen met voorraad zijn online aan te vragen</div>
   <header class="site-header">
     <a class="brand" href="/" aria-label="iXperium uitleenproef, startpagina">
       <img src="/assets/ixperium-logo-purple.png" alt="iXperium">
@@ -40,7 +40,7 @@
       <div id="availability-product"></div>
       <div class="week-toolbar"><h2>Komende zeven dagen</h2><div><button type="button" id="week-prev" class="secondary-button" aria-label="Vorige week">←</button><button type="button" id="week-next" class="secondary-button" aria-label="Volgende week">→</button></div></div>
       <p id="week-range" class="week-range"></p>
-      <p class="quiet">Dagindicatie voor 10.00 uur tot 10.00 uur de volgende dag. Alleen Meta Quest 3 heeft in deze proef boekbare voorraad. Kies daarna je exacte tijden; die controleren we opnieuw.</p>
+      <p class="quiet">Dagindicatie voor 10.00 uur tot 10.00 uur de volgende dag. Kies daarna je exacte tijden; die controleren we opnieuw.</p>
       <div id="day-strip" class="day-strip" aria-label="Beschikbaarheid per dag"></div>
       <p id="week-feedback" class="feedback" role="status"></p>
       <button type="button" id="start-loan" class="primary-button">Vraag uitleen aan <span>→</span></button>
@@ -58,16 +58,16 @@
       <p class="quiet opening-hint">Ophalen en inleveren kan op werkdagen (ma t/m vr) tussen 9.00 en 17.00 uur bij de iXperium Playground.</p>
       <p id="exact-availability" class="exact-availability" role="status">Kies een geldige periode om de beschikbaarheid te controleren.</p>
 
-      <details class="more-materials"><summary>Aantal Meta Quest 3-brillen aanpassen</summary><p class="quiet">Je kunt in deze proef meerdere Quest 3-brillen voor dezelfde periode aanvragen.</p><div id="product-grid" class="product-grid"></div></details>
+      <details class="more-materials"><summary>Aantal aanpassen</summary><p class="quiet">Zijn er meerdere exemplaren, dan kun je er meer tegelijk aanvragen.</p><div id="product-grid" class="product-grid"></div></details>
 
-      <div class="section-heading checkout-heading"><div><span class="eyebrow">Stap 2</span><h2>Controleer je aanvraag</h2></div><p>Na je klik op de bevestigingsmail is de reservering definitief. Wij leggen de bril voor je klaar.</p></div>
+      <div class="section-heading checkout-heading"><div><span class="eyebrow">Stap 2</span><h2>Controleer je aanvraag</h2></div><p>Na je klik op de bevestigingsmail is de reservering definitief. Wij leggen het voor je klaar.</p></div>
       <div class="checkout-grid">
-        <div class="checkout-card"><h3>Jouw selectie</h3><div id="selection-summary" class="selection-summary"></div><p class="quiet">De bril wordt pas voor je gereserveerd nadat je de link in de e-mail hebt aangeklikt.</p></div>
+        <div class="checkout-card"><h3>Jouw selectie</h3><div id="selection-summary" class="selection-summary"></div><p class="quiet">Het materiaal wordt pas voor je gereserveerd nadat je de link in de e-mail hebt aangeklikt.</p></div>
         <form id="request-form" class="checkout-card">
           <h3>Jouw gegevens</h3>
           <label>Naam <input id="name-input" name="name" autocomplete="name" required placeholder="Voor- en achternaam"></label>
           <label>HAN-e-mailadres <input id="email-input" name="email" type="email" autocomplete="email" required placeholder="naam@han.nl"></label>
-          <p class="quiet">We sturen een bevestigingslink naar je HAN-e-mailadres. Na je bevestiging is de reservering definitief en krijg je een mail zodra de bril klaarligt.</p>
+          <p class="quiet">We sturen een bevestigingslink naar je HAN-e-mailadres. Na je bevestiging is de reservering definitief en krijg je een mail zodra het klaarligt.</p>
           <button class="primary-button wide" type="submit">Aanvraag versturen <span>↗</span></button>
           <p id="request-feedback" class="feedback" role="status"></p>
         </form>

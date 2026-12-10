@@ -5,6 +5,6 @@ export default handle(async(req,res)=>{
   let result;
   try { result=await rpc('pilot_cancel',{p_personal_hash:hash(input.token)}); }
   catch(error){ fail(400,'Deze aanvraag kan niet meer worden geannuleerd.'); }
-  await notifyStaff(`Geannuleerd: ${result.code}${result.prepared?' (lag al klaar)':''}`,`${result.name} heeft reservering ${result.code} geannuleerd (ophalen was ${dutchDate(result.pickup_at)}).${result.prepared?'\n\nDe bril lag al klaar en kan terug in de kast.':''}`,req);
+  await notifyStaff(`Geannuleerd: ${result.code}${result.prepared?' (lag al klaar)':''}`,`${result.name} heeft reservering ${result.code} geannuleerd (ophalen was ${dutchDate(result.pickup_at)}).${result.prepared?'\n\nHet materiaal lag al klaar en kan terug in de kast.':''}`,req);
   json(res,200,{message:'Aanvraag geannuleerd.'});
 });

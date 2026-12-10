@@ -1,12 +1,14 @@
-import {handle,json,freeCount,amsterdamTime,QUEST,fail} from '../lib/index.js';
+import {handle,json,bookableUnits,busyUnitIds,amsterdamTime,fail} from '../lib/index.js';
 export default handle(async (req,res)=>{
-  if(req.query.product!==QUEST) return json(res,200,{days:Array.from({length:7},(_,i)=>({date:new Date(Date.parse(req.query.from+'T12:00:00Z')+i*86400000).toISOString().slice(0,10),free:null}))});
-  const from=req.query.from;
+  const from=req.query.from, product=String(req.query.product||'');
   if(!/^\d{4}-\d{2}-\d{2}$/.test(from||'') || !Number.isFinite(Date.parse(from+'T12:00:00Z'))) fail(400,'Ongeldige datum.');
-  const days=await Promise.all(Array.from({length:7},async(_,i)=>{
-    const date=new Date(Date.parse(from+'T12:00:00Z')+i*86400000).toISOString().slice(0,10);
-    const next=new Date(Date.parse(from+'T12:00:00Z')+(i+1)*86400000).toISOString().slice(0,10);
-    return {date,free:await freeCount(amsterdamTime(date),amsterdamTime(next))};
+  if(!/^[a-z0-9-]{1,80}$/.test(product)) fail(400,'Ongeldig product.');
+  const dates=Array.from({length:8},(_,i)=>new Date(Date.parse(from+'T12:00:00Z')+i*86400000).toISOString().slice(0,10));
+  const units=await bookableUnits(product);
+  if(!units.length) return json(res,200,{days:dates.slice(0,7).map(date=>({date,free:null}))});
+  const days=await Promise.all(dates.slice(0,7).map(async(date,i)=>{
+    const busy=await busyUnitIds(amsterdamTime(date),amsterdamTime(dates[i+1]));
+    return {date,free:units.filter(u=>!busy.has(u.id)).length};
   }));
   json(res,200,{days});
 });

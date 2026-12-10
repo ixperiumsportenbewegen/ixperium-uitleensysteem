@@ -126,12 +126,14 @@
     var education = product.education ? '<details class="education-details"><summary>In het onderwijs</summary><p>' + esc(product.education) + '</p></details>' : "";
     var tabletNote = product.kind === "software" ? "Bij deze app wordt automatisch een geschikte " + (product.device_name || "apparaat") + " gereserveerd. De licentie moet voor de hele leenperiode geldig zijn." : (product.tablet_mode === "required" ? "Bij dit product hoort verplicht een geschikte iXperium-tablet." : (product.tablet_mode === "optional" ? "Je kunt een geschikte iXperium-tablet toevoegen." : ""));
     el("availability-product").innerHTML = '<div class="detail-layout"><div class="detail-image">' + productImage(product) + '</div><div class="detail-copy"><span class="product-category">' + esc(product.category) + '</span><h1>' + esc(product.name) + '</h1><p>' + esc(description) + '</p>' + education + (tabletNote ? '<p class="tablet-note">' + esc(tabletNote) + '</p>' : "") + '</div></div>';
-    el("start-loan").disabled = id !== "ix-meta-quest-3";
-    el("start-loan").textContent = id === "ix-meta-quest-3" ? "Vraag uitleen aan →" : "Online lenen volgt later";
+    var bookable = !!product.total;
+    el("start-loan").disabled = !bookable;
+    el("start-loan").textContent = bookable ? "Vraag uitleen aan →" : "Online lenen volgt later";
     showView("availability");
   }
   function startLoan() {
-    if (currentProductId !== "ix-meta-quest-3") return;
+    var current = productById(currentProductId);
+    if (!current || !current.total) return;
     if (!selected[currentProductId]) selected[currentProductId] = {quantity: 1, tablet: false};
     availability = null;
     renderProducts();
@@ -139,7 +141,7 @@
     loadAvailability();
   }
   function renderProducts() {
-    var shown = products.filter(function (product) { return product.id === "ix-meta-quest-3"; });
+    var shown = products.filter(function (product) { return product.id === currentProductId; });
     el("product-grid").innerHTML = shown.map(function (product) {
       var inCart = selected[product.id];
       var known = availability && availability[product.id] && availability[product.id].total !== null;
@@ -267,8 +269,8 @@
       var badge = req.overdue ? "Te laat" : (req.status === "confirmed" && req.prepared ? "Ligt klaar" : statusName(req.status));
       var explain = {
         pending: "Een medewerker bekijkt je aanvraag.",
-        confirmed: req.prepared ? "Je bril ligt klaar. Je kunt hem ophalen op het afgesproken moment." : "Je reservering staat vast. We leggen de bril voor je klaar.",
-        issued: req.overdue ? "De inlevertijd is voorbij. Breng de bril zo snel mogelijk terug." : "Je hebt de bril opgehaald. Vergeet niet om hem op tijd in te leveren.",
+        confirmed: req.prepared ? "Je materiaal ligt klaar. Je kunt het ophalen op het afgesproken moment." : "Je reservering staat vast. We leggen het materiaal voor je klaar.",
+        issued: req.overdue ? "De inlevertijd is voorbij. Breng het materiaal zo snel mogelijk terug." : "Je hebt het materiaal opgehaald. Vergeet niet om het op tijd in te leveren.",
         returned: "Bedankt voor het terugbrengen!",
         rejected: "Je reservering is door iXperium geannuleerd." + (req.note ? " Reden: " + req.note : ""),
         cancelled: "Je hebt deze reservering geannuleerd.",

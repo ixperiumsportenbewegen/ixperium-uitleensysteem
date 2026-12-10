@@ -1,5 +1,5 @@
 // Dagelijkse ronde (werkdagen, 's ochtends): herinneringen aan leners en een dagoverzicht voor de balie.
-import {handle,json,db,sendEmail,notifyStaff,fail,dutchDate,amsterdamParts} from '../../lib/index.js';
+import {handle,json,db,sendEmail,notifyStaff,fail,dutchDate,amsterdamParts,itemsText} from '../../lib/index.js';
 
 function nextWorkdayEnd(now){
   const d=new Date(now);
@@ -20,13 +20,13 @@ export default handle(async(req,res)=>{
   const sent={pickup:0,return:0,overdue:0};
   for(const r of rows){
     if(r.status==='confirmed' && !r.pickup_reminder_at && dayOf(r.pickup_at)<=horizon){
-      if(await remind(r,`Herinnering: ophalen ${r.code}`,`Een herinnering: je kunt je Meta Quest 3 ophalen op ${dutchDate(r.pickup_at)} bij de iXperium Playground. Kun je niet? Annuleer dan via de link in je bevestigingsmail, zodat een ander de bril kan gebruiken.`,'pickup_reminder_at')) sent.pickup++;
+      if(await remind(r,`Herinnering: ophalen ${r.code}`,`Een herinnering: je kunt je ${await itemsText(r.id)} ophalen op ${dutchDate(r.pickup_at)} bij de iXperium Playground. Kun je niet? Annuleer dan via de link in je bevestigingsmail, zodat een ander het kan gebruiken.`,'pickup_reminder_at')) sent.pickup++;
     }
     if(r.status==='issued' && !r.return_reminder_at && new Date(r.return_at)>=now && dayOf(r.return_at)<=horizon){
-      if(await remind(r,`Herinnering: inleveren ${r.code}`,`Een herinnering: lever je Meta Quest 3 uiterlijk ${dutchDate(r.return_at)} in bij de iXperium Playground (werkdagen 9.00 tot 17.00 uur).`,'return_reminder_at')) sent.return++;
+      if(await remind(r,`Herinnering: inleveren ${r.code}`,`Een herinnering: lever je ${await itemsText(r.id)} uiterlijk ${dutchDate(r.return_at)} in bij de iXperium Playground (werkdagen 9.00 tot 17.00 uur).`,'return_reminder_at')) sent.return++;
     }
     if(r.status==='issued' && new Date(r.return_at)<now && (!r.overdue_notified_at || dayOf(r.overdue_notified_at)<today)){
-      if(await remind(r,`Te laat: lever ${r.code} zo snel mogelijk in`,`Je Meta Quest 3 had uiterlijk ${dutchDate(r.return_at)} ingeleverd moeten worden. Wil je hem zo snel mogelijk terugbrengen naar de iXperium Playground? Anderen wachten erop.`,'overdue_notified_at')) sent.overdue++;
+      if(await remind(r,`Te laat: lever ${r.code} zo snel mogelijk in`,`Je ${await itemsText(r.id)} had uiterlijk ${dutchDate(r.return_at)} ingeleverd moeten worden. Wil je het zo snel mogelijk terugbrengen naar de iXperium Playground? Anderen wachten erop.`,'overdue_notified_at')) sent.overdue++;
     }
   }
   const line=r=>`- ${r.code} · ${r.borrower_name} · ${dutchDate(r.status==='issued'?r.return_at:r.pickup_at)}`;
