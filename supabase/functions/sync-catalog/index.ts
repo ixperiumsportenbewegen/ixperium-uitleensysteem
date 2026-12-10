@@ -38,7 +38,7 @@ async function uploadImage(file: DriveFile, token: string): Promise<string> {
     throw new Error(`Afbeelding ${file.name} veranderde tijdens de controle; probeer opnieuw.`);
   const result = await fetch(url, { method: 'POST', headers: {
     apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': file.mimeType,
-    'Cache-Control': 'public, max-age=31536000, immutable',
+    'Cache-Control': 'public, max-age=31536000, immutable', 'x-upsert': 'true',
   }, body: bytes });
   if (!result.ok && result.status !== 409) throw new Error(`Afbeelding ${file.name} kon niet worden opgeslagen (${result.status}).`);
   return `${supabaseUrl}/storage/v1/object/public/catalog-images/${key.split('/').map(encodeURIComponent).join('/')}`;
