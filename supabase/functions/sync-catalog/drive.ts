@@ -12,14 +12,16 @@ function pemBytes(pem: string): Uint8Array {
   return Uint8Array.from(binary, character => character.charCodeAt(0));
 }
 
-export async function driveToken(rawAccount: string): Promise<string> {
+export async function driveToken(rawAccount: string, write = false): Promise<string> {
   const account = JSON.parse(rawAccount) as ServiceAccount;
   if (!account.client_email || !account.private_key || !account.token_uri) throw new Error('Google-identiteit is niet volledig ingesteld.');
   const encoder = new TextEncoder();
   const issued = Math.floor(Date.now() / 1000);
   const header = base64url(encoder.encode(JSON.stringify({ alg: 'RS256', typ: 'JWT' })));
   const payload = base64url(encoder.encode(JSON.stringify({
-    iss: account.client_email, scope: 'https://www.googleapis.com/auth/drive.readonly',
+    iss: account.client_email,
+    scope: write ? 'https://www.googleapis.com/auth/drive.readonly https://www.googleapis.com/auth/spreadsheets'
+      : 'https://www.googleapis.com/auth/drive.readonly',
     aud: account.token_uri, iat: issued, exp: issued + 3600,
   })));
   const privateKey = await crypto.subtle.importKey('pkcs8', pemBytes(account.private_key).buffer,

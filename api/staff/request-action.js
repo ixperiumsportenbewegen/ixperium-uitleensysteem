@@ -1,5 +1,6 @@
 import {handle,json,body,requireStaff,db,rpc,sendEmail,fail,dutchDate} from '../../lib/index.js';
 const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail'];
+const UNIT_ACTIONS={unit_update:'update',unit_add:'add',unit_delete:'delete'};
 const SIGNATURE='\n\nGroet,\niXperium Sport en Bewegen';
 
 async function productNames(){
@@ -11,6 +12,29 @@ function itemText(items,names){ return (items||[]).map(i=>`${i.quantity}× ${nam
 export default handle(async(req,res)=>{
   const staff=await requireStaff(req);
   const input=body(req);
+  // Voorraad: wijziging gaat via de syncfunctie naar de Google Spreadsheet en daarna naar het systeem.
+  if(UNIT_ACTIONS[input.action]){
+    const u=input.unit||{};
+    const op={type:UNIT_ACTIONS[input.action],code:String(u.code||'').trim().slice(0,80)};
+    if(op.type!=='delete'){
+      if(u.status!==undefined) op.status=String(u.status);
+      if(u.asset_number!==undefined) op.asset_number=String(u.asset_number).trim().slice(0,120);
+      if(u.note!==undefined) op.note=String(u.note).trim().slice(0,500);
+      if(u.checked_on!==undefined) op.checked_on=/^\d{4}-\d{2}-\d{2}$/.test(u.checked_on||'')?u.checked_on:null;
+      if(op.type==='add') op.product_id=String(u.product_id||'');
+    }
+    if(!op.code) fail(400,'Vul een exemplaarnummer in.');
+    const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const headers={apikey:key,'Content-Type':'application/json','x-unit-change':'1'};
+    if(!key.startsWith('sb_')) headers.Authorization=`Bearer ${key}`;
+    let result,data;
+    try{
+      result=await fetch(`${process.env.SUPABASE_URL}/functions/v1/sync-catalog`,{method:'POST',headers,body:JSON.stringify({op,staff})});
+      data=await result.json().catch(()=>({}));
+    }catch(error){ fail(502,'De spreadsheet is niet bereikbaar. Probeer het zo opnieuw.'); }
+    if(!result.ok) fail(result.status===401?502:(result.status>=500?502:409),data.error||'De wijziging is niet gelukt.');
+    return json(res,200,{ok:true,result:data.result});
+  }
   if(!ACTIONS.includes(input.action)) fail(400,'Onbekende actie.');
   const rows=await db('loan_requests',{query:`select=id,code,borrower_name,borrower_email&code=eq.${encodeURIComponent(input.id||'')}&limit=1`});
   if(!rows.length) fail(404,'Aanvraag niet gevonden.');

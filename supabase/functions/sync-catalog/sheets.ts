@@ -1,0 +1,51 @@
+// Schrijft voorraadwijzigingen terug naar het blad Exemplaren van de Google Spreadsheet.
+// Kolommen A-F vanaf rij 7: exemplaar_id, product_id, asset_of_serienummer, status, gecontroleerd_op, opmerking.
+const SHEET = 'Exemplaren';
+const FIRST_ROW = 7;
+
+export type UnitOp = { type: 'update' | 'add' | 'delete'; code: string; product_id?: string; status?: string;
+  asset_number?: string; checked_on?: string | null; note?: string };
+
+async function sheets(path: string, token: string, method = 'GET', body?: unknown): Promise<any> {
+  const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${path}`, {
+    method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (response.status === 403) throw new Error('Het systeem mag de spreadsheet niet bewerken. Deel de bronmap met het serviceaccount als Bewerker.');
+  if (!response.ok) throw new Error(`Google Spreadsheet bijwerken mislukt (${response.status}).`);
+  const text = await response.text();
+  return text ? JSON.parse(text) : null;
+}
+
+const range = (row: number, from = 'A', to = 'F') => encodeURIComponent(`'${SHEET}'!${from}${row}:${to}${row}`);
+
+export async function writeUnit(fileId: string, token: string, op: UnitOp, result: Record<string, any>): Promise<void> {
+  const id = encodeURIComponent(fileId);
+  const data = await sheets(`${id}/values/${encodeURIComponent(`'${SHEET}'!A${FIRST_ROW}:F`)}?valueRenderOption=FORMATTED_VALUE`, token);
+  const rows: string[][] = data?.values || [];
+  const index = rows.findIndex(r => String(r[0] || '').trim().toLowerCase() === op.code.trim().toLowerCase());
+  if (op.type === 'add') {
+    if (index >= 0) throw new Error(`Exemplaarnummer ${op.code} staat al in de spreadsheet.`);
+    let empty = rows.findIndex(r => r.every(v => String(v || '').trim() === ''));
+    if (empty < 0) empty = rows.length;
+    await sheets(`${id}/values/${range(FIRST_ROW + empty)}?valueInputOption=USER_ENTERED`, token, 'PUT', {
+      values: [[op.code.trim(), op.product_id, op.asset_number || '', result.status, result.checked_on || '', op.note || '']],
+    });
+    return;
+  }
+  if (index < 0) throw new Error(`Exemplaar ${op.code} staat niet in de spreadsheet.`);
+  const row = FIRST_ROW + index;
+  if (op.type === 'delete') {
+    await sheets(`${id}/values/${range(row)}:clear`, token, 'POST', {});
+    return;
+  }
+  const current = rows[index];
+  await sheets(`${id}/values/${range(row, 'C', 'F')}?valueInputOption=USER_ENTERED`, token, 'PUT', {
+    values: [[
+      op.asset_number !== undefined ? op.asset_number : (current[2] || ''),
+      result.status,
+      result.checked_on || '',
+      op.note !== undefined ? op.note : (current[5] || ''),
+    ]],
+  });
+}

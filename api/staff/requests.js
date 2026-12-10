@@ -3,12 +3,27 @@ const FIELDS='modified_at,modified_by,id,code,borrower_name,borrower_email,picku
 export default handle(async(req,res)=>{
   const email=await requireStaff(req);
   if(req.query.view==='inventory'){
-    const units=await db('inventory_units',{query:`select=id,code,product_id,source_status,temporarily_blocked&product_id=eq.${QUEST}&order=code.asc`});
+    const units=await db('inventory_units',{query:'select=id,code,product_id,asset_number,source_status,checked_on,note,temporarily_blocked,updated_at&order=code.asc'});
+    const products=await db('catalog_products',{query:'select=id,name,category_name,sort_order&order=sort_order.asc'});
     const syncRows=await db('catalog_sync_runs',{query:'select=created_at,state,details&order=created_at.desc&limit=1'});
     const now=new Date().toISOString();
-    const busy=units.length?await db('unit_allocations',{query:`select=unit_id,request_id&active=eq.true&start_at=lte.${now}&unit_id=in.(${units.map(u=>u.id).join(',')})`}):[];
-    const busyIds=new Set(busy.map(a=>a.unit_id));
-    return json(res,200,{units:units.map(u=>({...u,active:!u.temporarily_blocked,in_use:busyIds.has(u.id)})),products:[{id:QUEST,name:'Meta Quest 3'}],sync:syncRows[0]||null});
+    const allocations=units.length?await db('unit_allocations',{query:`select=unit_id,request_id,start_at,end_at&active=eq.true&end_at=gt.${now}&order=start_at.asc`}):[];
+    const reqIds=[...new Set(allocations.map(a=>a.request_id))];
+    const requests=reqIds.length?await db('loan_requests',{query:`select=id,code,status,borrower_name&id=in.(${reqIds.join(',')})`}):[];
+    const byReq=new Map(requests.map(r=>[r.id,r]));
+    const history=units.length?await db('unit_allocations',{query:'select=unit_id&limit=10000'}):[];
+    const used=new Set(history.map(a=>a.unit_id));
+    const out=units.map(u=>{
+      const mine=allocations.filter(a=>a.unit_id===u.id).map(a=>({...a,request:byReq.get(a.request_id)||null}));
+      const current=mine.find(a=>a.start_at<=now && a.request && a.request.status==='issued') || mine.find(a=>a.start_at<=now);
+      const next=mine.find(a=>a.start_at>now);
+      return {code:u.code,product_id:u.product_id,asset_number:u.asset_number,status:u.source_status,checked_on:u.checked_on,note:u.note,
+        blocked:u.temporarily_blocked,updated_at:u.updated_at,deletable:!used.has(u.id),
+        loaned:current&&current.request?{code:current.request.code,name:current.request.borrower_name,until:current.end_at,issued:current.request.status==='issued'}:null,
+        next:next&&next.request?{code:next.request.code,name:next.request.borrower_name,from:next.start_at}:null,
+        reservations:mine.length};
+    });
+    return json(res,200,{units:out,products:products.map(p=>({id:p.id,name:p.name,category:p.category_name})),sync:syncRows[0]||null});
   }
   const open=await db('loan_requests',{query:`select=${FIELDS}&status=in.(pending,confirmed,issued)&order=pickup_at.asc&limit=300`});
   const done=await db('loan_requests',{query:`select=${FIELDS}&status=in.(returned,rejected,cancelled,unavailable)&order=updated_at.desc&limit=30`});

@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#2d1240">
   <title>iXperium uitleenproef</title>
   <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
-  <link rel="stylesheet" href="/styles.css?v=11">
-  <script defer src="/app.js?v=13"></script>
+  <link rel="stylesheet" href="/styles.css?v=12">
+  <script defer src="/app.js?v=14"></script>
 </head>
 <body>
   <div class="demo-ribbon">GESLOTEN ONLINE PROEF · Alleen Meta Quest 3 is aan te vragen</div>
@@ -94,8 +94,12 @@
         <div class="dashboard-tabs"><button type="button" id="requests-tab" class="tab active">Werklijst</button><button type="button" id="inventory-tab" class="tab">Voorraad</button></div>
         <div id="requests-panel"><div class="work-toolbar"><span id="staff-updated" class="quiet"></span><button type="button" id="staff-refresh" class="secondary-button">Vernieuwen ↻</button></div><div id="staff-stats" class="staff-stats"></div><div id="staff-requests" class="request-list"></div></div>
         <div id="inventory-panel" class="hidden">
-          <div class="panel"><h2>Quest 3-inventaris</h2><p>Deze lijst komt uit de inventaris-Excel in Google Drive. Wijzigingen in de Excel worden automatisch overgenomen zodra ze foutloos zijn.</p><div id="sync-status" class="sync-status"></div></div>
-          <div id="inventory-list" class="inventory-list"></div>
+          <div class="inv-head"><div><h2>Voorraad</h2><p class="quiet">Gelijk aan het blad Exemplaren in de inventaris-spreadsheet. Wat je hier wijzigt, past de spreadsheet ook aan.</p></div><button type="button" id="inv-add-toggle" class="primary-button">+ Exemplaar toevoegen</button></div>
+          <div id="sync-status" class="sync-status"></div>
+          <form id="inv-add" class="inv-add hidden"></form>
+          <div id="inv-summary" class="inv-summary"></div>
+          <div class="inv-filters"><input id="inv-search" type="search" placeholder="Zoek op nummer, serienummer of opmerking" aria-label="Zoeken"><select id="inv-product" aria-label="Product"><option value="">Alle producten</option></select><select id="inv-status" aria-label="Status"><option value="">Alle statussen</option><option value="inzetbaar">Inzetbaar</option><option value="concept">Concept</option><option value="buiten_gebruik">Buiten gebruik</option><option value="afgevoerd">Afgevoerd</option></select><label class="inv-check"><input id="inv-show-retired" type="checkbox"> Toon afgevoerd</label></div>
+          <div id="inventory-list" class="inv-groups"></div>
           <div class="panel"><h2>Mislukte e-mails</h2><p>Alleen medewerkers kunnen een mislukt bericht opnieuw verzenden.</p><button id="failed-mail-refresh" type="button" class="secondary-button">Berichten bekijken</button><div id="failed-mail-list" class="mail-list"></div></div>
         </div>
       </div>

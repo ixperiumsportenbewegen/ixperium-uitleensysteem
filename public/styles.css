@@ -83,3 +83,27 @@
 .sync-error{color:#b42318;font-weight:600}
 .sync-errors{margin:.5rem 0 0;padding-left:1.2rem;color:#b42318;font-size:.9rem}
 .sync-errors li{margin:.2rem 0}
+
+/* Voorraad */
+.inv-head{display:flex;justify-content:space-between;align-items:flex-start;gap:1rem;margin-top:.5rem}.inv-head h2{margin:0 0 .3rem}.inv-head p{margin:0;max-width:640px}
+.sync-status{margin:1rem 0;border:1px solid var(--line);background:#fff;border-radius:.9rem;padding:.8rem 1rem;font-size:.88rem}.sync-status p{margin:.2rem 0}.sync-status.ok{border-color:#bfe3d3;background:#f3fbf7}.sync-status.bad{border-color:#f0b9b0;background:#fff6f4}
+.inv-summary{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:.7rem;margin:1rem 0}
+.inv-tile{border:1px solid var(--line);background:#fff;border-radius:.9rem;padding:.9rem 1rem;text-align:left;font:inherit;cursor:pointer}.inv-tile:hover,.inv-tile.active{border-color:var(--purple)}.inv-tile.active{box-shadow:0 0 0 2px var(--purple) inset}
+.inv-tile strong{display:block;font-size:.95rem;color:var(--dark)}.inv-tile .big{font-size:1.7rem;font-weight:800;color:var(--purple);margin:.3rem 0 .1rem;display:block}.inv-tile small{color:var(--muted);font-size:.78rem}
+.inv-bar{display:flex;height:6px;border-radius:9px;overflow:hidden;background:var(--soft);margin-top:.6rem}.inv-bar i{display:block}
+.inv-filters{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin:1rem 0}.inv-filters input[type=search]{flex:1;min-width:220px}.inv-filters input[type=search],.inv-filters select{min-height:42px;border:1px solid #ddd3e3;border-radius:.6rem;padding:.5rem .7rem;background:#fff}
+.inv-check{display:flex;gap:.4rem;align-items:center;font-size:.85rem;color:var(--muted)}
+.inv-groups{display:grid;gap:1.2rem}.inv-group h3{margin:0 0 .5rem;font-size:1rem;display:flex;gap:.6rem;align-items:baseline}.inv-group h3 small{color:var(--muted);font-weight:400;font-size:.8rem}
+.inv-table{width:100%;border-collapse:separate;border-spacing:0;background:#fff;border:1px solid var(--line);border-radius:.9rem;overflow:hidden;font-size:.88rem}
+.inv-table th{background:var(--soft);text-align:left;font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);padding:.6rem .8rem}
+.inv-table td{padding:.7rem .8rem;border-top:1px solid var(--line);vertical-align:top}.inv-table td.code{font-weight:800;white-space:nowrap}.inv-table td small{display:block;color:var(--muted);margin-top:.2rem}
+.inv-table tr.retired td{color:#998fa1}.inv-table td.actions{text-align:right;white-space:nowrap}
+.pill{display:inline-block;border-radius:99px;padding:.25rem .6rem;font-size:.75rem;font-weight:800;white-space:nowrap}
+.pill.inzetbaar{background:#e3f5ec;color:#16613f}.pill.concept{background:#fff6cf;color:#7a5b00}.pill.buiten_gebruik{background:#ffe5dc;color:#9b3922}.pill.afgevoerd{background:#eee;color:#666}.pill.loaned{background:#e6f5ff;color:#0d5a85}.pill.reserved{background:#f1e5f9;color:var(--purple)}
+.inv-edit td{background:#fcfaff}.inv-form{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.7rem}.inv-form label{display:flex;flex-direction:column;gap:.35rem;font-size:.78rem;font-weight:700}.inv-form .full{grid-column:1/-1}
+.inv-form input,.inv-form select{min-height:40px;border:1px solid #ddd3e3;border-radius:.55rem;padding:.45rem .6rem;background:#fff;font-weight:400}
+.inv-form .row-actions{grid-column:1/-1;display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.inv-form .row-actions .danger{margin-left:auto;background:#fff;color:#a22d40;border:1px solid #e6b5bd}
+.inv-form .row-actions button{min-height:40px;padding:.45rem .9rem;font-size:.85rem}
+.inv-add{background:#fff;border:1px solid var(--purple);border-radius:.9rem;padding:1rem;margin:1rem 0}.inv-add h3{margin:0 0 .8rem;font-size:1rem}
+@media(max-width:800px){.inv-form{grid-template-columns:1fr 1fr}.inv-table .hide-sm{display:none}.inv-head{display:block}.inv-head button{margin-top:.8rem}}
+.inv-table td.note{max-width:220px}.inv-head .primary-button{white-space:nowrap;flex:none}.inv-group{overflow-x:auto}.inv-table td.code small{font-weight:400}

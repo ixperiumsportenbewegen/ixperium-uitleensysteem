@@ -447,22 +447,154 @@
     } catch (error) { staffToast(error.message, true); }
     finally { staffBusy = false; await refreshStaff(false); }
   }
+  var invData = null, invEditing = "", invAdding = false, invBusy = false;
+  var STATUS_LABEL = {inzetbaar: "Inzetbaar", concept: "Concept", buiten_gebruik: "Buiten gebruik", afgevoerd: "Afgevoerd"};
+  var STATUS_COLOR = {inzetbaar: "#2e9d6a", concept: "#e2b400", buiten_gebruik: "#d9694f", afgevoerd: "#bbb"};
+  function invToday() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+  function invDate(value) { return value ? new Date(value.length === 10 ? value + "T12:00:00" : value).toLocaleDateString("nl-NL", {day: "numeric", month: "short", year: "numeric"}) : ""; }
+  function invShort(value) { return new Date(value).toLocaleString("nl-NL", {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}); }
+  function invProductName(id) { var p = invData && invData.products.find(function (x) { return x.id === id; }); return p ? p.name : id; }
+  function statusOptions(selected) {
+    return Object.keys(STATUS_LABEL).map(function (key) { return '<option value="' + key + '"' + (key === selected ? " selected" : "") + '>' + STATUS_LABEL[key] + '</option>'; }).join("");
+  }
   async function loadInventory() {
     if (!staffReady) return;
-    var data = await api("/api/staff/requests?view=inventory");
-    var sync = data.sync;
-    var syncHtml = '<p>Er is nog geen Excel-versie verwerkt.</p>';
-    if (sync) {
-      var ok = sync.state === "success";
-      var details = Array.isArray(sync.details) ? sync.details : [];
-      syncHtml = '<p><strong>Laatste synchronisatie:</strong> ' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '<br><strong>Resultaat:</strong> ' + (ok ? "Gepubliceerd ✓" : '<span class="sync-error">Niet gepubliceerd, de Excel bevat fouten</span>') + '</p>';
-      if (!ok && details.length) syncHtml += '<p>Pas dit aan in de Excel. Na opslaan probeert het systeem het binnen enkele minuten opnieuw.</p><ul class="sync-errors">' + details.slice(0, 20).map(function (line) { return '<li>' + esc(typeof line === "string" ? line : JSON.stringify(line)) + '</li>'; }).join("") + '</ul>';
-    }
-    el("sync-status").innerHTML = syncHtml;
-    el("inventory-list").innerHTML = data.units.length ? data.units.map(function (unit) {
-      var product = data.products.find(function (item) { return item.id === unit.product_id; });
-      return '<div class="unit-card"><div><strong>' + esc(unit.code) + '</strong><small>' + esc(product ? product.name : unit.product_id) + ' · Excel: ' + esc(unit.source_status) + '</small></div></div>';
-    }).join("") : '<div class="panel"><p>Er zijn nog geen echte exemplaren geregistreerd. Vul ze in op het Excel-blad Exemplaren en controleer de inventaris.</p></div>';
+    try { invData = await api("/api/staff/requests?view=inventory"); }
+    catch (error) { el("inventory-list").innerHTML = '<div class="panel"><p>' + esc(error.message) + '</p></div>'; return; }
+    var select = el("inv-product"), current = select.value;
+    var used = {}; invData.units.forEach(function (u) { used[u.product_id] = true; });
+    select.innerHTML = '<option value="">Alle producten</option>' + invData.products.filter(function (p) { return used[p.id]; }).map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + '</option>'; }).join("");
+    select.value = current;
+    renderSync();
+    renderInventory();
+  }
+  function renderSync() {
+    var sync = invData.sync, box = el("sync-status");
+    if (!sync) { box.className = "sync-status"; box.innerHTML = '<p>Er is nog geen spreadsheet-versie verwerkt.</p>'; return; }
+    var ok = sync.state === "success";
+    var details = Array.isArray(sync.details) ? sync.details : [];
+    box.className = "sync-status " + (ok ? "ok" : "bad");
+    box.innerHTML = ok
+      ? '<p>✓ Gelijk met de spreadsheet. Laatste update: ' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '</p>'
+      : '<p><strong>De laatste wijziging in de spreadsheet is niet overgenomen</strong> (' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '). Pas dit aan in de spreadsheet; daarna gaat het vanzelf.</p><ul class="sync-errors">' + details.slice(0, 20).map(function (line) { return '<li>' + esc(typeof line === "string" ? line : JSON.stringify(line)) + '</li>'; }).join("") + '</ul>';
+  }
+  function invMatches(unit) {
+    var q = el("inv-search").value.trim().toLowerCase(), product = el("inv-product").value, status = el("inv-status").value;
+    if (unit.status === "afgevoerd" && !el("inv-show-retired").checked && status !== "afgevoerd") return false;
+    if (product && unit.product_id !== product) return false;
+    if (status && unit.status !== status) return false;
+    if (q && [unit.code, unit.asset_number, unit.note, invProductName(unit.product_id)].join(" ").toLowerCase().indexOf(q) === -1) return false;
+    return true;
+  }
+  function renderInventory() {
+    if (!invData) return;
+    var groups = {};
+    invData.units.forEach(function (u) { (groups[u.product_id] = groups[u.product_id] || []).push(u); });
+    var order = invData.products.map(function (p) { return p.id; }).filter(function (id) { return groups[id]; });
+    Object.keys(groups).forEach(function (id) { if (order.indexOf(id) === -1) order.push(id); });
+    var activeProduct = el("inv-product").value;
+    el("inv-summary").innerHTML = order.map(function (id) {
+      var list = groups[id].filter(function (u) { return u.status !== "afgevoerd"; });
+      var counts = {inzetbaar: 0, concept: 0, buiten_gebruik: 0};
+      var loaned = 0;
+      list.forEach(function (u) { counts[u.status] = (counts[u.status] || 0) + 1; if (u.loaned) loaned++; });
+      var free = counts.inzetbaar - loaned;
+      var bar = ["inzetbaar", "concept", "buiten_gebruik"].map(function (k) { return counts[k] ? '<i style="flex:' + counts[k] + ';background:' + STATUS_COLOR[k] + '"></i>' : ""; }).join("");
+      var bits = [counts.inzetbaar + " inzetbaar"];
+      if (loaned) bits.push(loaned + " uitgeleend");
+      if (counts.concept) bits.push(counts.concept + " concept");
+      if (counts.buiten_gebruik) bits.push(counts.buiten_gebruik + " buiten gebruik");
+      return '<button type="button" class="inv-tile' + (activeProduct === id ? " active" : "") + '" data-inv-product="' + esc(id) + '"><strong>' + esc(invProductName(id)) + '</strong><span class="big">' + Math.max(free, 0) + '<small> nu beschikbaar</small></span><small>' + esc(bits.join(" · ")) + '</small><span class="inv-bar">' + bar + '</span></button>';
+    }).join("") || '<p class="quiet">Nog geen exemplaren.</p>';
+    var html = order.map(function (id) {
+      var rows = groups[id].filter(invMatches);
+      if (!rows.length) return "";
+      return '<section class="inv-group"><h3>' + esc(invProductName(id)) + ' <small>' + rows.length + (rows.length === 1 ? ' exemplaar' : ' exemplaren') + '</small></h3><table class="inv-table"><thead><tr><th>Nummer</th><th>Status</th><th>Nu</th><th class="hide-sm">Gecontroleerd</th><th class="hide-sm">Opmerking</th><th></th></tr></thead><tbody>' + rows.map(unitRow).join("") + '</tbody></table></section>';
+    }).join("");
+    el("inventory-list").innerHTML = html || '<div class="panel"><p>Geen exemplaren gevonden met deze filters.</p></div>';
+  }
+  function unitRow(u) {
+    var now = u.loaned ? '<span class="pill loaned">' + (u.loaned.issued ? "Uitgeleend" : "Gereserveerd") + '</span><small>' + esc(u.loaned.name) + ' · tot ' + esc(invShort(u.loaned.until)) + '</small>'
+      : u.next ? '<span class="pill reserved">Volgende: ' + esc(invShort(u.next.from)) + '</span><small>' + esc(u.next.name) + '</small>'
+      : (u.status === "inzetbaar" ? '<small>Vrij</small>' : "");
+    var row = '<tr class="' + (u.status === "afgevoerd" ? "retired" : "") + '"><td class="code">' + esc(u.code) + (u.asset_number ? '<small>SN ' + esc(u.asset_number) + '</small>' : '') + '</td><td><span class="pill ' + esc(u.status) + '">' + esc(STATUS_LABEL[u.status] || u.status) + '</span></td><td>' + now + '</td><td class="hide-sm">' + esc(invDate(u.checked_on) || "–") + '</td><td class="hide-sm note">' + esc(u.note || "") + '</td><td class="actions"><button type="button" class="small-button" data-inv-edit="' + esc(u.code) + '">' + (invEditing === u.code ? "Sluiten" : "Wijzigen") + '</button></td></tr>';
+    if (invEditing !== u.code) return row;
+    var warn = (u.loaned || u.next) ? '<p class="quiet full">Dit exemplaar heeft een reservering of uitlening, dus het kan pas na afronding op een andere status.</p>' : "";
+    return row + '<tr class="inv-edit"><td colspan="6"><form class="inv-form" data-inv-form="' + esc(u.code) + '">' +
+      '<label>Status<select name="status">' + statusOptions(u.status) + '</select></label>' +
+      '<label>Gecontroleerd op<input type="date" name="checked_on" value="' + esc(u.checked_on || "") + '"></label>' +
+      '<label>Serienummer<input name="asset_number" maxlength="120" value="' + esc(u.asset_number || "") + '"></label>' +
+      '<label>Opmerking<input name="note" maxlength="500" value="' + esc(u.note || "") + '"></label>' + warn +
+      '<div class="row-actions"><button type="submit" class="primary-button">Opslaan</button><button type="button" class="secondary-button" data-inv-edit="' + esc(u.code) + '">Annuleren</button>' +
+      (u.deletable ? '<button type="button" class="secondary-button danger" data-inv-delete="' + esc(u.code) + '">Verwijderen</button>' : (u.status !== "afgevoerd" ? '<button type="button" class="secondary-button danger" data-inv-retire="' + esc(u.code) + '">Afvoeren</button>' : "")) +
+      '</div></form></td></tr>';
+  }
+  function suggestCode(productId) {
+    var codes = invData.units.filter(function (u) { return u.product_id === productId; }).map(function (u) { return u.code; });
+    var best = null;
+    codes.forEach(function (code) { var m = code.match(/^(.*?)(\d+)$/); if (m && (!best || Number(m[2]) > best.n)) best = {prefix: m[1], n: Number(m[2]), width: m[2].length}; });
+    return best ? best.prefix + String(best.n + 1).padStart(best.width, "0") : productId.replace(/^ix-/, "ix-") + "-01";
+  }
+  function renderAddForm() {
+    var form = el("inv-add");
+    form.classList.toggle("hidden", !invAdding);
+    if (!invAdding || !invData) return;
+    var first = el("inv-product").value || (invData.products[0] && invData.products[0].id) || "";
+    form.innerHTML = '<h3>Nieuw exemplaar</h3><div class="inv-form">' +
+      '<label>Product<select name="product_id">' + invData.products.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === first ? " selected" : "") + '>' + esc(p.name) + '</option>'; }).join("") + '</select></label>' +
+      '<label>Nummer<input name="code" required maxlength="80" value="' + esc(suggestCode(first)) + '"></label>' +
+      '<label>Status<select name="status">' + statusOptions("inzetbaar") + '</select></label>' +
+      '<label>Gecontroleerd op<input type="date" name="checked_on" value="' + invToday() + '"></label>' +
+      '<label>Serienummer<input name="asset_number" maxlength="120"></label>' +
+      '<label class="full">Opmerking<input name="note" maxlength="500"></label>' +
+      '<div class="row-actions"><button type="submit" class="primary-button">Toevoegen</button><button type="button" class="secondary-button" id="inv-add-cancel">Annuleren</button></div></div>';
+    form.elements.product_id.addEventListener("change", function () { form.elements.code.value = suggestCode(form.elements.product_id.value); });
+    el("inv-add-cancel").addEventListener("click", function () { invAdding = false; renderAddForm(); });
+  }
+  async function unitAction(action, unit, button, message) {
+    if (invBusy) return;
+    invBusy = true;
+    if (button) { button.disabled = true; button.dataset.label = button.textContent; button.textContent = "Bezig…"; }
+    try {
+      await post("/api/staff/request-action", {action: action, unit: unit});
+      invEditing = ""; invAdding = false;
+      staffToast(message + " De spreadsheet is ook bijgewerkt.");
+      renderAddForm();
+      await loadInventory();
+    } catch (error) {
+      staffToast(error.message, true);
+      if (button) { button.disabled = false; button.textContent = button.dataset.label; }
+    } finally { invBusy = false; }
+  }
+  function bindInventory() {
+    ["inv-search", "inv-product", "inv-status", "inv-show-retired"].forEach(function (id) { el(id).addEventListener(id === "inv-search" ? "input" : "change", renderInventory); });
+    el("inv-add-toggle").addEventListener("click", function () { invAdding = !invAdding; renderAddForm(); if (invAdding) el("inv-add").elements.code.focus(); });
+    el("inv-summary").addEventListener("click", function (event) {
+      var tile = event.target.closest("[data-inv-product]"); if (!tile) return;
+      el("inv-product").value = el("inv-product").value === tile.dataset.invProduct ? "" : tile.dataset.invProduct;
+      renderInventory();
+    });
+    el("inventory-list").addEventListener("click", function (event) {
+      var edit = event.target.closest("[data-inv-edit]");
+      if (edit) { invEditing = invEditing === edit.dataset.invEdit ? "" : edit.dataset.invEdit; renderInventory(); return; }
+      var del = event.target.closest("[data-inv-delete]");
+      if (del && window.confirm("Exemplaar " + del.dataset.invDelete + " verwijderen? De regel verdwijnt ook uit de spreadsheet.")) unitAction("unit_delete", {code: del.dataset.invDelete}, del, del.dataset.invDelete + " is verwijderd.");
+      var retire = event.target.closest("[data-inv-retire]");
+      if (retire && window.confirm(retire.dataset.invRetire + " afvoeren? Het exemplaar blijft in de geschiedenis staan maar is niet meer te reserveren.")) unitAction("unit_update", {code: retire.dataset.invRetire, status: "afgevoerd"}, retire, retire.dataset.invRetire + " is afgevoerd.");
+    });
+    el("inventory-list").addEventListener("submit", function (event) {
+      var form = event.target.closest("[data-inv-form]"); if (!form) return;
+      event.preventDefault();
+      var f = form.elements;
+      if (f.status.value === "inzetbaar" && !f.checked_on.value) return staffToast("Vul een controledatum in om het exemplaar inzetbaar te maken.", true);
+      unitAction("unit_update", {code: form.dataset.invForm, status: f.status.value, checked_on: f.checked_on.value, asset_number: f.asset_number.value, note: f.note.value}, form.querySelector("button[type=submit]"), form.dataset.invForm + " is opgeslagen.");
+    });
+    el("inv-add").addEventListener("submit", function (event) {
+      event.preventDefault();
+      var f = el("inv-add").elements;
+      if (f.status.value === "inzetbaar" && !f.checked_on.value) return staffToast("Vul een controledatum in om het exemplaar inzetbaar te maken.", true);
+      unitAction("unit_add", {product_id: f.product_id.value, code: f.code.value, status: f.status.value, checked_on: f.checked_on.value, asset_number: f.asset_number.value, note: f.note.value}, el("inv-add").querySelector("button[type=submit]"), f.code.value + " is toegevoegd.");
+    });
   }
   async function loadFailedMail() {
     var box = el("failed-mail-list");
@@ -535,7 +667,8 @@
     el("staff-refresh").addEventListener("click", function () { refreshStaff(true); });
     document.addEventListener("visibilitychange", function () { if (!document.hidden && staffReady) refreshStaff(false); });
     el("requests-tab").addEventListener("click", function () { el("requests-panel").classList.remove("hidden"); el("inventory-panel").classList.add("hidden"); el("requests-tab").classList.add("active"); el("inventory-tab").classList.remove("active"); });
-    el("inventory-tab").addEventListener("click", function () { el("inventory-panel").classList.remove("hidden"); el("requests-panel").classList.add("hidden"); el("inventory-tab").classList.add("active"); el("requests-tab").classList.remove("active"); });
+    bindInventory();
+    el("inventory-tab").addEventListener("click", function () { loadInventory(); el("inventory-panel").classList.remove("hidden"); el("requests-panel").classList.add("hidden"); el("inventory-tab").classList.add("active"); el("requests-tab").classList.remove("active"); });
     el("failed-mail-refresh").addEventListener("click", loadFailedMail);
     el("failed-mail-list").addEventListener("click", async function (event) {
       var button = event.target.closest("[data-resend]");

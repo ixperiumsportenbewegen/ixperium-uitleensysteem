@@ -1,13 +1,14 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { driveToken, exportXlsx, fileBytes, fileMetadata, imageFiles, sourceHash, GOOGLE_SHEET, type DriveFile } from './drive.ts';
 import { parseWorkbook } from './parse.ts';
+import { writeUnit, type UnitOp } from './sheets.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const sharedSecret = Deno.env.get('CATALOG_SYNC_SECRET') || '';
 // Drive IDs are ordinary references, not credentials. Secrets remain in Edge settings.
 const sourceFolderId = Deno.env.get('GOOGLE_SOURCE_FOLDER_ID') || '1DHpC_AF7e7jLOpv-GGt1a0cHyFjZdZIl';
-const workbookId = Deno.env.get('GOOGLE_WORKBOOK_FILE_ID') || '1RfVKZIxS5OblaJlpiviTTbtRLQi_fqhS';
+const workbookId = Deno.env.get('GOOGLE_WORKBOOK_FILE_ID') || '1anjqMDQcggKYv6WspDTBJ8nLjVjU3KGb10WWUjsKrp4';
 const imageFolderId = Deno.env.get('GOOGLE_IMAGE_FOLDER_ID') || '1Sg7gOg5E-v6M7cJMZD6DroJjxo_fuDAm';
 const serviceAccount = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_JSON') || '';
 const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' };
@@ -67,10 +68,59 @@ async function authorized(given: string): Promise<boolean> {
   catch { return false; }
 }
 
+
+// Alleen de backend (met de service-sleutel van Supabase) mag voorraad wijzigen.
+async function isBackend(request: Request): Promise<boolean> {
+  const key = request.headers.get('apikey') || '';
+  if (key.length < 20) return false;
+  const auth: Record<string,string> = { apikey: key, 'Content-Type': 'application/json' };
+  if (!key.startsWith('sb_')) auth.Authorization = `Bearer ${key}`;
+  const probe = await fetch(`${supabaseUrl}/rest/v1/rpc/catalog_sync_secret_matches`, {
+    method: 'POST', headers: auth, body: JSON.stringify({ p_secret: '' }),
+  });
+  await probe.body?.cancel();
+  return probe.ok;
+}
+
+function dbError(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  const match = message.match(/"message":"([^"]+)"/);
+  return match ? match[1] : message;
+}
+
+async function unitChange(request: Request): Promise<Response> {
+  if (!(await isBackend(request))) return response({ error: 'Geen toegang.' }, 401);
+  let input: { op?: UnitOp; staff?: string };
+  try { input = await request.json(); } catch { return response({ error: 'Ongeldige invoer.' }, 400); }
+  const op = input.op;
+  if (!op || !['update','add','delete'].includes(op.type) || typeof op.code !== 'string')
+    return response({ error: 'Ongeldige voorraadactie.' }, 400);
+  let checked: Record<string, any>;
+  try {
+    checked = await database('rpc/staff_unit_change', 'POST', { p_op: op, p_apply: false, p_staff: input.staff || '' });
+  } catch (error) { return response({ error: dbError(error) }, 409); }
+  try {
+    const token = await driveToken(serviceAccount, true);
+    const metadata = await fileMetadata(workbookId, token);
+    if (metadata.mimeType !== GOOGLE_SHEET)
+      return response({ error: 'De inventaris is nog geen Google Spreadsheet. Zet de Excel eerst om, dan kan bewerken hier.' }, 409);
+    await writeUnit(workbookId, token, op, checked);
+  } catch (error) {
+    return response({ error: error instanceof Error ? error.message : String(error) }, 502);
+  }
+  try {
+    const result = await database('rpc/staff_unit_change', 'POST', { p_op: op, p_apply: true, p_staff: input.staff || '' });
+    return response({ ok: true, result });
+  } catch (error) {
+    return response({ error: `Spreadsheet is bijgewerkt, maar het systeem nog niet: ${dbError(error)}. De volgende sync haalt het bij.` }, 409);
+  }
+}
+
 Deno.serve(async request => {
   if (request.method !== 'POST') return response({ error: 'Alleen POST is toegestaan.' }, 405);
   if (!supabaseUrl || !serviceKey || !workbookId || !imageFolderId || !serviceAccount)
     return response({ error: 'Synchronisatie is nog niet volledig geconfigureerd.' }, 503);
+  if (request.headers.get('x-unit-change') === '1') return unitChange(request);
   if (!(await authorized(request.headers.get('x-sync-secret') || '')))
     return response({ error: 'Geen toegang.' }, 401);
   let metadata: DriveFile | undefined;
