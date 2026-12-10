@@ -71,12 +71,13 @@ export default handle(async(req,res)=>{
     if(!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end<=start) fail(400,'Kies een geldig ophaal- en inlevermoment.');
     const quantity=Number(input.quantity);
     let result;
-    try { result=await rpc('staff_modify_request',{p_request_id:request.id,p_product:String(input.product_id||''),p_quantity:Number.isInteger(quantity)?quantity:null,p_start:start.toISOString(),p_end:end.toISOString(),p_staff:staff}); }
+    try { result=await rpc('staff_modify_request',{p_request_id:request.id,p_product:String(input.product_id||''),p_quantity:Number.isInteger(quantity)?quantity:null,p_start:start.toISOString(),p_end:end.toISOString(),p_staff:staff,p_tablet:typeof input.tablet==='boolean'?input.tablet:null}); }
     catch(error){ fail(409,'Wijzigen lukt niet: in deze periode zijn niet genoeg exemplaren vrij, of de reservering kan niet meer worden aangepast.'); }
     const names=await productNames();
     const lines=[];
     const oldItems=itemText(result.old.items,names), newItems=itemText(result.new.items,names);
     if(oldItems!==newItems) lines.push(`Materiaal: ${newItems} (was ${oldItems})`); else lines.push(`Materiaal: ${newItems}`);
+    if(result.old_tablet!==result.new_tablet) lines.push(result.new_tablet?'Er gaat nu een iPad mee.':'Er gaat geen iPad meer mee; je gebruikt je eigen telefoon of tablet.');
     const samePickup=new Date(result.old.pickup_at).getTime()===new Date(result.new.pickup_at).getTime();
     const sameReturn=new Date(result.old.return_at).getTime()===new Date(result.new.return_at).getTime();
     lines.push(`Ophalen: ${dutchDate(result.new.pickup_at)}${samePickup?'':` (was ${dutchDate(result.old.pickup_at)})`}`);

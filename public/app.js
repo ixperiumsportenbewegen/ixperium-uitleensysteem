@@ -124,7 +124,7 @@
     weekOffset = 0;
     var description = product.description;
     var education = product.education ? '<details class="education-details"><summary>In het onderwijs</summary><p>' + esc(product.education) + '</p></details>' : "";
-    var tabletNote = product.kind === "software" ? "Bij deze app wordt automatisch een geschikte " + (product.device_name || "apparaat") + " gereserveerd. De licentie moet voor de hele leenperiode geldig zijn." : (product.tablet_mode === "required" ? "Bij dit product hoort verplicht een geschikte iXperium-tablet." : (product.tablet_mode === "optional" ? "Je kunt een geschikte iXperium-tablet toevoegen." : ""));
+    var tabletNote = product.kind === "software" ? "Bij deze app wordt automatisch een geschikte " + (product.device_name || "apparaat") + " gereserveerd. De licentie moet voor de hele leenperiode geldig zijn." : (product.tablet_mode === "required" ? "Bij dit product hoort verplicht een iXperium-iPad (vanwege de app of licentie). Die reserveren we automatisch mee." : (product.tablet_mode === "optional" ? "We reserveren standaard een iXperium-iPad mee. Gebruik je liever je eigen telefoon of tablet? Dan kun je de iPad bij je aanvraag uitzetten." : ""));
     el("availability-product").innerHTML = '<div class="detail-layout"><div class="detail-image">' + productImage(product) + '</div><div class="detail-copy"><span class="product-category">' + esc(product.category) + '</span><h1>' + esc(product.name) + '</h1><p>' + esc(description) + '</p>' + education + (tabletNote ? '<p class="tablet-note">' + esc(tabletNote) + '</p>' : "") + '</div></div>';
     var bookable = !!product.total;
     el("start-loan").disabled = !bookable;
@@ -134,7 +134,7 @@
   function startLoan() {
     var current = productById(currentProductId);
     if (!current || !current.total) return;
-    if (!selected[currentProductId]) selected[currentProductId] = {quantity: 1, tablet: false};
+    if (!selected[currentProductId]) selected[currentProductId] = {quantity: 1, tablet: current.tablet_mode === "optional"};
     availability = null;
     renderProducts();
     showView("loan");
@@ -149,8 +149,8 @@
       var image = productImage(product);
       var tablet = "";
       if (inCart && product.kind === "software") tablet = '<div class="tablet-row">✓ Geschikte ' + esc(product.device_name || "apparaat") + ' inbegrepen</div>';
-      if (inCart && product.tablet_mode === "required") tablet = '<div class="tablet-row">✓ iXperium-tablet verplicht inbegrepen</div>';
-      if (inCart && product.tablet_mode === "optional") tablet = '<label class="tablet-row"><input type="checkbox" data-optional="' + esc(product.id) + '" ' + (inCart.tablet ? "checked" : "") + '> iXperium-tablet toevoegen</label>';
+      if (inCart && product.tablet_mode === "required") tablet = '<div class="tablet-row">✓ iXperium-iPad gaat verplicht mee (app of licentie)</div>';
+      if (inCart && product.tablet_mode === "optional") tablet = '<label class="tablet-row"><input type="checkbox" data-optional="' + esc(product.id) + '" ' + (inCart.tablet ? "checked" : "") + '> <span>iXperium-iPad meenemen <small>Zet uit als je je eigen telefoon of tablet gebruikt.</small></span></label>';
       return '<article class="product-card ' + (inCart ? "selected" : "") + '"><div class="product-image">' + image + '</div><div class="product-body"><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3><p>' + esc(product.description) + '</p><div class="product-footer"><span class="stock ' + (free < 1 ? "empty" : "") + '">' + (!known ? "Beschikbaarheid nog niet bekend" : (esc(free) + ' vrij van ' + esc(product.total))) + '</span><button type="button" class="small-button ' + (inCart ? "selected" : "") + '" data-select="' + esc(product.id) + '" ' + (!inCart && free < 1 ? "disabled" : "") + '>' + (inCart ? "Gekozen ✓" : "Voeg toe +") + '</button></div>' + (inCart ? '<div class="quantity-row">Aantal <button type="button" data-minus="' + esc(product.id) + '" aria-label="Minder ' + esc(product.name) + '">−</button><strong>' + inCart.quantity + '×</strong><button type="button" data-plus="' + esc(product.id) + '" aria-label="Meer ' + esc(product.name) + '" ' + (inCart.quantity >= free ? "disabled" : "") + '>+</button></div>' : "") + tablet + '</div></article>';
     }).join("");
     renderSummary();
@@ -163,8 +163,9 @@
     }
     el("selection-summary").innerHTML = items.map(function (item) {
       var product = productById(item.product_id);
-      var note = product.kind === "software" ? "Inclusief geschikte " + (product.device_name || "apparaat") : (product.tablet_mode === "required" ? "Inclusief verplichte tablet" : (item.tablet ? "Inclusief optionele tablet" : ""));
-      return '<div class="selection-row"><div><strong>' + esc(product.name) + '</strong>' + (note ? '<small>' + esc(note) + '</small>' : "") + '</div><strong>' + item.quantity + '×</strong></div>';
+      var note = product.kind === "software" ? "Inclusief geschikte " + (product.device_name || "apparaat") : (product.tablet_mode === "required" ? "Inclusief iXperium-iPad (verplicht)" : (product.tablet_mode === "optional" ? (item.tablet ? "Inclusief iXperium-iPad" : "Zonder iPad, eigen apparaat") : ""));
+      var toggle = product.tablet_mode === "optional" ? '<label class="tablet-row summary-tablet"><input type="checkbox" data-optional="' + esc(product.id) + '" ' + (item.tablet ? "checked" : "") + '> <span>iXperium-iPad meenemen <small>Zet uit als je je eigen telefoon of tablet gebruikt.</small></span></label>' : "";
+      return '<div class="selection-row"><div><strong>' + esc(product.name) + '</strong>' + (note ? '<small>' + esc(note) + '</small>' : "") + '</div><strong>' + item.quantity + '×</strong></div>' + toggle;
     }).join("") + '<p class="selection-period"><strong>Ophalen:</strong> ' + esc(dateLabel(el("start-input").value)) + '<br><strong>Inleveren:</strong> ' + esc(dateLabel(el("end-input").value)) + '</p>';
   }
   async function loadCalendar() {
@@ -225,7 +226,7 @@
       var check = await post("/api/availability", {start: utcInput(start), end: utcInput(end), items: items});
       if (request !== availabilityRequest) return;
       exactAvailable = check.available;
-      el("exact-availability").textContent = check.available ? "Vrij voor deze periode. Na je klik op de bevestigingsmail is de reservering definitief." : "Deze combinatie is niet volledig vrij. Kies een andere periode of pas je selectie aan.";
+      el("exact-availability").textContent = check.available ? "Vrij voor deze periode. Na je klik op de bevestigingsmail is de reservering definitief." : (check.without_tablet ? "Het materiaal is vrij, maar er is in deze periode geen iXperium-iPad beschikbaar. Zet de iPad uit als je je eigen telefoon of tablet gebruikt, of kies een andere periode." : "Deze combinatie is niet volledig vrij. Kies een andere periode of pas je selectie aan.");
       el("exact-availability").classList.toggle("unavailable", !check.available);
       el("request-form").querySelector("button[type=submit]").disabled = !check.available;
     } catch (error) {
@@ -276,7 +277,7 @@
         cancelled: "Je hebt deze reservering geannuleerd.",
         unavailable: "De gevraagde periode was helaas niet meer vrij."
       }[req.status] || "";
-      el("status-content").innerHTML = '<span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span><h2>Reservering ' + esc(req.id) + '</h2><p>Voor ' + esc(req.name) + '. ' + esc(explain) + '</p><div class="status-detail"><div><small>Ophalen</small><strong>' + esc(dateLabel(req.start)) + '</strong></div><div><small>Inleveren</small><strong>' + esc(dateLabel(req.end)) + '</strong></div></div><h3>Materialen</h3><ul>' + req.items.map(function (item) { return '<li>' + item.quantity + '× ' + esc(item.name) + (item.tablet ? " + optionele tablet" : "") + '</li>'; }).join("") + '</ul>' + units + '<p class="quiet">Ophalen en terugbrengen gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur.</p><div class="status-actions">' + actions + '</div><p id="status-feedback" class="feedback" role="status"></p>';
+      el("status-content").innerHTML = '<span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span><h2>Reservering ' + esc(req.id) + '</h2><p>Voor ' + esc(req.name) + '. ' + esc(explain) + '</p><div class="status-detail"><div><small>Ophalen</small><strong>' + esc(dateLabel(req.start)) + '</strong></div><div><small>Inleveren</small><strong>' + esc(dateLabel(req.end)) + '</strong></div></div><h3>Materialen</h3><ul>' + req.items.map(function (item) { return '<li>' + item.quantity + '× ' + esc(item.name) + (item.tablet ? " + iXperium-iPad" : "") + '</li>'; }).join("") + '</ul>' + units + '<p class="quiet">Ophalen en terugbrengen gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur.</p><div class="status-actions">' + actions + '</div><p id="status-feedback" class="feedback" role="status"></p>';
     } catch (error) { el("status-content").textContent = error.message; }
   }
   async function statusAction(action) {
@@ -332,7 +333,7 @@
   function staffCard(req, kind) {
     var id = esc(req.id);
     var units = req.units.length ? '<div class="unit-chips">' + req.units.map(function (u) { return '<span class="unit-chip' + (u.ok === false ? " broken" : "") + '"' + (u.ok === false ? ' title="Niet inzetbaar"' : "") + '>' + esc(u.code) + (u.ok === false ? " · " + esc(STATUS_LABEL[u.status] || u.status || "niet inzetbaar") : "") + '</span>'; }).join("") + '</div>' : "";
-    var items = req.items.map(function (item) { return item.quantity + "× " + esc(item.name); }).join(" · ");
+    var items = req.items.map(function (item) { return item.quantity + "× " + esc(item.name) + (item.tablet ? " + iPad" : ""); }).join(" · ");
     var when = kind === "issued" || kind === "late" ? '<strong class="when ' + (kind === "late" ? "late" : "") + '">Inleveren: ' + esc(dayWord(req.end)) + '</strong>' : '<strong class="when">Ophalen: ' + esc(dayWord(req.start)) + '</strong>';
     var meta = [];
     if (req.prepared && req.status === "confirmed") meta.push("Klaargelegd" + (req.prepared_by ? " door " + esc(req.prepared_by) : ""));
@@ -356,6 +357,10 @@
     var badge = req.overdue ? "Te laat" : (req.status === "confirmed" && req.prepared ? "Ligt klaar" : statusName(req.status));
     return '<article class="request-card kind-' + kind + '"><div class="card-top"><span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span>' + when + '</div><h3>' + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a><br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
   }
+  function productMode(id) {
+    var p = ((staffData && staffData.products) || []).find(function (x) { return x.id === id; });
+    return p ? p.tablet_mode : "none";
+  }
   function editForm(req) {
     var issued = req.status === "issued";
     var item = req.items[0] || {};
@@ -366,6 +371,7 @@
       (issued ? '<p class="quiet">Deze reservering is al meegegeven. Je kunt alleen het inlevermoment aanpassen.</p>' : "") +
       '<label>Product <select name="product" ' + (issued ? "disabled" : "") + '>' + options + '</select></label>' +
       '<label>Aantal <input name="quantity" type="number" min="1" max="20" value="' + esc(item.quantity || 1) + '" ' + (issued ? "disabled" : "") + '></label>' +
+      '<label class="tablet-edit' + (productMode(item.product_id) === "optional" ? "" : " hidden") + '" data-tablet-edit><input name="tablet" type="checkbox" ' + (item.tablet ? "checked" : "") + ' ' + (issued ? "disabled" : "") + '> iPad meegeven</label>' +
       '<label>Ophalen <input name="start" type="datetime-local" value="' + esc(amsInput(req.start)) + '" ' + (issued ? "disabled" : "") + '></label>' +
       '<label>Inleveren <input name="end" type="datetime-local" value="' + esc(amsInput(req.end)) + '"></label>' +
       '<div class="edit-buttons"><button type="submit" class="primary-button">Wijziging opslaan</button><button type="button" class="secondary-button" data-edit-cancel>Annuleren</button></div></form>';
@@ -387,7 +393,10 @@
     var button = form.querySelector("button[type=submit]");
     button.disabled = true;
     try {
-      var result = await post("/api/staff/request-action", {id: id, action: "modify", product_id: form.elements.product.value, quantity: Number(form.elements.quantity.value), start: new Date(start).toISOString(), end: new Date(end).toISOString()});
+      var payload = {id: id, action: "modify", product_id: form.elements.product.value, quantity: Number(form.elements.quantity.value), start: new Date(start).toISOString(), end: new Date(end).toISOString()};
+      var chosenProduct = ((staffData && staffData.products) || []).find(function (p) { return p.id === payload.product_id; });
+      if (chosenProduct && chosenProduct.tablet_mode === "optional" && !form.elements.tablet.disabled) payload.tablet = form.elements.tablet.checked;
+      var result = await post("/api/staff/request-action", payload);
       editingId = "";
       mailDraft = {id: id, subject: result.draft.subject, body: result.draft.body};
       if (result.units_changed && req && req.status === "confirmed") staffToast("Opgeslagen. Er zijn andere exemplaren gekozen, dus de reservering staat weer bij Klaarleggen.");
@@ -657,9 +666,11 @@
       if (plus) { var more = selected[plus.dataset.plus]; if (more) { more.quantity = Math.min(20, more.quantity + 1); renderProducts(); loadAvailability(); } }
       if (minus) { var less = selected[minus.dataset.minus]; if (less) { less.quantity--; if (!less.quantity) delete selected[minus.dataset.minus]; renderProducts(); loadAvailability(); } }
     });
-    el("product-grid").addEventListener("change", function (event) {
-      if (event.target.matches("[data-optional]")) { selected[event.target.dataset.optional].tablet = event.target.checked; renderSummary(); loadAvailability(); }
-    });
+    function onTabletToggle(event) {
+      if (event.target.matches("[data-optional]")) { selected[event.target.dataset.optional].tablet = event.target.checked; renderProducts(); loadAvailability(); }
+    }
+    el("product-grid").addEventListener("change", onTabletToggle);
+    el("selection-summary").addEventListener("change", onTabletToggle);
     el("request-form").addEventListener("submit", submitRequest);
     el("status-content").addEventListener("click", function (event) { var b = event.target.closest("[data-status-action]"); if (b) statusAction(b.dataset.statusAction); });
     el("staff-login").addEventListener("submit", async function (event) {
@@ -686,6 +697,13 @@
       } catch (error) { showFeedback("reset-feedback", error.message, true); }
     });
     el("staff-requests").addEventListener("click", function (event) { var b = event.target.closest("[data-staff-action]"); if (b) staffAction(b.dataset.id, b.dataset.staffAction, b); });
+    el("staff-requests").addEventListener("change", function (event) {
+      if (!event.target.matches("select[name=product]")) return;
+      var form = event.target.closest("form"), label = form.querySelector("[data-tablet-edit]");
+      var optional = productMode(event.target.value) === "optional";
+      label.classList.toggle("hidden", !optional);
+      if (optional) form.elements.tablet.checked = true;
+    });
     el("staff-requests").addEventListener("submit", function (event) {
       event.preventDefault();
       if (event.target.dataset.editForm) submitEdit(event.target);

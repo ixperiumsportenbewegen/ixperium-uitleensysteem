@@ -115,3 +115,10 @@
 .login-panel .quiet { margin: 0; }
 .link-button { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; justify-self: start; font: inherit; font-size: .92rem; opacity: .85; }
 .link-button:hover { opacity: 1; }
+.tablet-row small { display: block; opacity: .75; font-weight: normal; }
+.tablet-edit { display: flex; gap: .5rem; align-items: center; }
+.tablet-edit.hidden { display: none; }
+.summary-tablet { margin: .2rem 0 .8rem; }
+.checkout-card label.summary-tablet { flex-direction: row; align-items: flex-start; gap: .6rem; font-weight: 700; margin: .8rem 0; }
+.checkout-card label.summary-tablet input, .panel label.tablet-edit input { width: 1.15rem; height: 1.15rem; min-height: 0; padding: 0; flex: none; margin-top: .1rem; accent-color: var(--purple); }
+.panel label.tablet-edit { flex-direction: row; align-items: center; }

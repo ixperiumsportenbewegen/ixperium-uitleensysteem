@@ -1,4 +1,4 @@
-import {handle,json,requireStaff,db,isOverdue} from '../../lib/index.js';
+import {handle,json,requireStaff,db,isOverdue,needsTablet} from '../../lib/index.js';
 const FIELDS='unit_issue_ack_at,unit_issue_ack_by,modified_at,modified_by,id,code,borrower_name,borrower_email,pickup_at,return_at,status,created_at,prepared_at,prepared_by,issued_at,issued_by,returned_at,returned_by,return_note,staff_note';
 export default handle(async(req,res)=>{
   const email=await requireStaff(req);
@@ -29,13 +29,13 @@ export default handle(async(req,res)=>{
   const done=await db('loan_requests',{query:`select=${FIELDS}&status=in.(returned,rejected,cancelled,unavailable)&order=updated_at.desc&limit=30`});
   const rows=[...open,...done];
   const ids=rows.map(r=>r.id);
-  const items=ids.length?await db('loan_request_items',{query:`select=request_id,product_id,quantity&request_id=in.(${ids.join(',')})`}):[];
+  const items=ids.length?await db('loan_request_items',{query:`select=request_id,product_id,quantity,optional_tablet&request_id=in.(${ids.join(',')})`}):[];
   const allocations=ids.length?await db('unit_allocations',{query:`select=request_id,unit_id,active,start_at,end_at&request_id=in.(${ids.join(',')})`}):[];
-  const catalog=await db('catalog_products',{query:'select=id,name,inventory_checked,catalog_visible,content_approved&order=sort_order.asc'});
-  const names=new Map(catalog.map(p=>[p.id,p.name]));
+  const catalog=await db('catalog_products',{query:'select=id,name,tablet_mode,inventory_checked,catalog_visible,content_approved&order=sort_order.asc'});
+  const names=new Map(catalog.map(p=>[p.id,p.name])), modes=new Map(catalog.map(p=>[p.id,p.tablet_mode]));
   const usable=await db('inventory_units',{query:'select=product_id&source_status=eq.inzetbaar&temporarily_blocked=eq.false'});
   const counts=usable.reduce((m,u)=>m.set(u.product_id,(m.get(u.product_id)||0)+1),new Map());
-  const products=catalog.filter(p=>p.catalog_visible&&p.content_approved&&counts.get(p.id)).map(p=>({id:p.id,name:p.name,total:counts.get(p.id)}));
+  const products=catalog.filter(p=>p.catalog_visible&&p.content_approved&&counts.get(p.id)).map(p=>({id:p.id,name:p.name,total:counts.get(p.id),tablet_mode:p.tablet_mode}));
   const unitIds=[...new Set(allocations.map(a=>a.unit_id))];
   const units=unitIds.length?await db('inventory_units',{query:`select=id,code,source_status,temporarily_blocked,updated_at&id=in.(${unitIds.join(',')})`}):[];
   const unitMap=new Map(units.map(u=>[u.id,u]));
@@ -43,7 +43,7 @@ export default handle(async(req,res)=>{
     id:r.code,name:r.borrower_name,email:r.borrower_email,start:r.pickup_at,end:r.return_at,status:r.status,created_at:r.created_at,
     prepared:!!r.prepared_at,prepared_at:r.prepared_at,prepared_by:r.prepared_by,issued_at:r.issued_at,issued_by:r.issued_by,
     returned_at:r.returned_at,returned_by:r.returned_by,return_note:r.return_note,staff_note:r.staff_note,overdue:isOverdue(r),
-    items:items.filter(i=>i.request_id===r.id).map(i=>({product_id:i.product_id,name:names.get(i.product_id)||i.product_id,quantity:i.quantity})),modified_at:r.modified_at,modified_by:r.modified_by,
+    items:items.filter(i=>i.request_id===r.id).map(i=>({product_id:i.product_id,name:names.get(i.product_id)||i.product_id,quantity:i.quantity,tablet:needsTablet(modes.get(i.product_id),i.optional_tablet)})),modified_at:r.modified_at,modified_by:r.modified_by,
     unit_issue_ack_at:r.unit_issue_ack_at,unit_issue_ack_by:r.unit_issue_ack_by,
     ...unitInfo(currentUnits(allocations,r),unitMap,r)}))});
 });
