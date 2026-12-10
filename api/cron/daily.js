@@ -38,7 +38,7 @@ export default handle(async(req,res)=>{
   const syncRows=await db('catalog_sync_runs',{query:'select=state,details,created_at&order=created_at.desc&limit=1'}).catch(()=>[]);
   const syncError=syncRows[0]&&syncRows[0].state==='error'?syncRows[0]:null;
   const blocks=sections.map(([title,list])=>`${title}:\n${list.map(line).join('\n')}`);
-  if(syncError) blocks.push(`Inventaris-Excel niet gesynchroniseerd (sinds ${dutchDate(syncError.created_at)}):\n${(Array.isArray(syncError.details)?syncError.details:[]).slice(0,10).map(d=>`- ${typeof d==='string'?d:JSON.stringify(d)}`).join('\n')}\nPas de Excel aan; het systeem probeert het daarna vanzelf opnieuw.`);
+  if(syncError) blocks.push(`Inventaris-Excel niet gesynchroniseerd (sinds ${dutchDate(syncError.created_at)}):\n${(Array.isArray(syncError.details)?syncError.details:[]).slice(0,10).map(d=>{const t=typeof d==='string'?d:JSON.stringify(d);const m=t.match(/"message":"([^"]+)"/);return `- ${m?m[1]:t}`;}).join('\n')}\nPas de Excel aan; het systeem probeert het daarna vanzelf opnieuw.`);
   if(blocks.length) await notifyStaff(`Werklijst uitleen ${today}: ${toPrepare.length} klaarleggen, ${late.length} te laat${syncError?', Excel-fout':''}`,blocks.join('\n\n'),req);
   json(res,200,{ok:true,sent,digest:blocks.length>0,sync_error:!!syncError});
 });

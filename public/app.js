@@ -476,7 +476,12 @@
     box.className = "sync-status " + (ok ? "ok" : "bad");
     box.innerHTML = ok
       ? '<p>✓ Gelijk met de spreadsheet. Laatste update: ' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '</p>'
-      : '<p><strong>De laatste wijziging in de spreadsheet is niet overgenomen</strong> (' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '). Pas dit aan in de spreadsheet; daarna gaat het vanzelf.</p><ul class="sync-errors">' + details.slice(0, 20).map(function (line) { return '<li>' + esc(typeof line === "string" ? line : JSON.stringify(line)) + '</li>'; }).join("") + '</ul>';
+      : '<p><strong>De laatste wijziging in de spreadsheet is niet overgenomen</strong> (' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '). Pas dit aan in de spreadsheet; daarna gaat het vanzelf.</p><ul class="sync-errors">' + details.slice(0, 20).map(function (line) { return '<li>' + esc(cleanSyncLine(line)) + '</li>'; }).join("") + '</ul>';
+  }
+  function cleanSyncLine(line) {
+    var text = typeof line === "string" ? line : JSON.stringify(line);
+    var match = text.match(/"message":"((?:[^"\\]|\\.)*)"/);
+    return match ? match[1] : text;
   }
   function invMatches(unit) {
     var q = el("inv-search").value.trim().toLowerCase(), product = el("inv-product").value, status = el("inv-status").value;
