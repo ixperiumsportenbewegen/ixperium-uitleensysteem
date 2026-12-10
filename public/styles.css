@@ -63,3 +63,15 @@
 .admin-only { display: none !important; }
 .admin-route .admin-only { display: inline-flex !important; }
 .sync-errors { color: #9c2230; padding-left: 1.4rem; }
+
+.opening-hint{margin:.8rem .2rem 0}.day-card.closed{background:#f6f3f8;color:var(--muted);cursor:not-allowed}.day-card.closed span{color:var(--muted)}
+.work-toolbar{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-top:1rem}.work-toolbar .secondary-button{min-height:40px;padding:.4rem .9rem}
+.staff-stats{grid-template-columns:repeat(4,1fr)}button.stat{text-align:left;cursor:pointer;font:inherit}button.stat:hover{border-color:var(--purple)}.stat.warn{border-color:#e7a38f;background:#fff4ef}.stat.warn strong{color:#9b3922}
+.work-section{margin:2rem 0}.work-head h2{font-size:1.3rem;margin:0;display:flex;align-items:center;gap:.6rem}.work-head p{margin:.3rem 0 .8rem}.work-count{display:inline-flex;min-width:1.7rem;height:1.7rem;align-items:center;justify-content:center;border-radius:99px;background:var(--soft);color:var(--purple);font-size:.85rem}
+.request-card+.request-card{margin-top:.7rem}.card-top{display:flex;justify-content:space-between;align-items:center;gap:1rem;flex-wrap:wrap}.when{font-size:1rem;color:var(--dark)}.when.late{color:#9b3922}.request-card h3 small{color:var(--muted);font-weight:600;font-size:.8rem;margin-left:.3rem}
+.request-card.kind-late{border-left:5px solid #c8553b}.request-card.kind-prepare{border-left:5px solid #f6c21d}.request-card.kind-ready{border-left:5px solid #43bffd}.request-card.kind-issued{border-left:5px solid var(--purple)}.request-card.kind-done{opacity:.75}
+.unit-chips{display:flex;flex-wrap:wrap;gap:.4rem;margin:.2rem 0 .6rem}.unit-chip{background:var(--dark);color:#fff;border-radius:.4rem;padding:.3rem .55rem;font-weight:800;font-size:.85rem;letter-spacing:.03em}
+.request-card .staff-note{flex:1;min-width:200px;max-width:none;min-height:38px}.empty-note{background:#fff;border:1px dashed var(--line);border-radius:.9rem;padding:1rem}
+.done-section summary{cursor:pointer;font-weight:800;color:var(--purple);padding:.6rem 0}
+.staff-toast{position:fixed;left:50%;bottom:1.5rem;transform:translateX(-50%);background:var(--dark);color:#fff;padding:.9rem 1.2rem;border-radius:.8rem;box-shadow:0 12px 30px #13071d50;font-weight:700;max-width:90vw;z-index:20}.staff-toast.error{background:#a22d40}
+@media(max-width:620px){.staff-stats{grid-template-columns:1fr 1fr}}

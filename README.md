@@ -1,4 +1,26 @@
-# Online Quest 3-proef
+# iXperium uitleensysteem (Quest 3-proef)
+
+Live: https://ixperium-uitleen-proef.vercel.app · beheer: `/beheer`
+
+## Werkwijze vanaf versie 0.2 (fase 1)
+
+1. Lener vraagt aan en klikt op de bevestigingslink. Een vrije aanvraag is dan direct **gereserveerd**. Het iXperium-adres krijgt een melding.
+2. Balie ziet de reservering in de **werklijst** onder *Klaarleggen*, pakt de genoemde exemplaren en klikt **Klaargelegd**. De lener krijgt een mail.
+3. Bij ophalen: **Meegegeven**. Bij terugbrengen: **Ingeleverd** (met optionele opmerking over schade of ontbrekende onderdelen). De brillen komen dan weer vrij.
+4. Elke werkdag rond 8.00 uur (`/api/cron/daily`) gaan herinneringen naar leners (ophalen, inleveren, te laat) en krijgt de balie een dagoverzicht.
+
+Ophalen en inleveren kan alleen op werkdagen tussen 9.00 en 17.00 uur. Dat wordt gecontroleerd in de browser, de API en de database.
+
+### Uitrollen van fase 1
+
+1. Database: voer `supabase/migrations/20261210120000_fase1_werklijst.sql` uit op project `dtbpviuiallboyvxfwry`.
+2. Vercel: zet `CRON_SECRET` (willekeurige lange tekst) en eventueel `STAFF_NOTIFY_EMAIL` (standaard `GMAIL_USER`) voor Production.
+3. Deploy deze map. `vercel.json` zet de functies in Dublin (`dub1`), dicht bij de database, en plant de dagelijkse ronde.
+
+Tests: `npm test` (Node 20+). De databasefuncties zijn getest tegen een lokale PostgreSQL 16 met `supabase/schema.sql` plus alle SQL-bestanden.
+
+---
+
 
 De catalogus en `/beheer` draaien op Vercel. Supabase is de enige bron voor actuele voorraad en boekingen. De gevalideerde Excel-kopie is eenmalig geïmporteerd; een volgende versie vraagt een bewuste nieuwe import. De Smart Mirror-QR blijft voorlopig op de bestaande route.
 

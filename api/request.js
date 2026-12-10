@@ -1,24 +1,26 @@
 import crypto from 'node:crypto';
-import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,QUEST} from '../lib/index.js';
+import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,isOverdue,dutchDate,QUEST} from '../lib/index.js';
 export default handle(async(req,res)=>{
   if(req.method==='GET'){
     const token=String(req.query.token||'');
     if(token.length<30) fail(401,'Ongeldige persoonlijke link.');
-    const rows=await db('loan_requests',{query:`select=id,code,borrower_name,pickup_at,return_at,status&personal_hash=eq.${hash(token)}&limit=1`});
+    const rows=await db('loan_requests',{query:`select=id,code,borrower_name,pickup_at,return_at,status,prepared_at,issued_at,returned_at,staff_note&personal_hash=eq.${hash(token)}&limit=1`});
     if(!rows.length) fail(404,'Aanvraag niet gevonden.');
     const r=rows[0];
     const items=await db('loan_request_items',{query:`select=product_id,quantity&request_id=eq.${r.id}`});
-    return json(res,200,{request:{id:r.code,name:r.borrower_name,start:r.pickup_at,end:r.return_at,status:r.status,overdue:false,items:items.map(x=>({name:x.product_id===QUEST?'Meta Quest 3':x.product_id,quantity:x.quantity})),units:[]}});
+    return json(res,200,{request:{id:r.code,name:r.borrower_name,start:r.pickup_at,end:r.return_at,status:r.status,
+      prepared:!!r.prepared_at,issued_at:r.issued_at,returned_at:r.returned_at,note:r.status==='rejected'?r.staff_note:'',
+      overdue:isOverdue(r),items:items.map(x=>({name:x.product_id===QUEST?'Meta Quest 3':x.product_id,quantity:x.quantity})),units:[]}});
   }
-  const input=body(req),{start,end}=period(input.start,input.end),items=itemList(input.items);
+  const input=body(req),{start,end}=period(input.start,input.end,{openingHours:true}),items=itemList(input.items);
   const name=String(input.name||'').trim(), email=String(input.email||'').trim().toLowerCase();
   if(name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email)) fail(400,'Vul je naam en HAN-e-mailadres in.');
   if(!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) fail(503,'De e-mailbevestiging is nog niet ingericht.');
   const token=randomToken(),code='IX-'+cryptoRandomCode();
   try { await rpc('pilot_create_request',{p_code:code,p_name:name,p_email:email,p_start:start,p_end:end,p_quantity:items[0].quantity,p_verify_hash:hash(token),p_verify_expires_at:new Date(Date.now()+24*3600000).toISOString()}); }
   catch(error){ fail(409,'Deze periode is intussen niet meer beschikbaar. Kies een ander moment.'); }
-  let message='We hebben een bevestigingslink naar je HAN-adres gestuurd. Pas na je klik houden we een bril voorlopig vast.';
-  try { await sendEmail(email,`Bevestig je iXperium-aanvraag ${code}`,`Hoi ${name},\n\nBevestig je aanvraag voor ${items[0].quantity} Meta Quest 3-bril(len) van ${start} tot ${end}. Deze link verloopt na 24 uur.`,`${origin(req)}/?verify=${token}`); }
+  let message='We hebben een bevestigingslink naar je HAN-adres gestuurd. Klik binnen 24 uur op de link, dan reserveren we de bril voor je.';
+  try { await sendEmail(email,`Bevestig je iXperium-aanvraag ${code}`,`Hoi ${name},\n\nJe hebt ${items[0].quantity} Meta Quest 3-bril(len) aangevraagd bij iXperium Sport en Bewegen.\n\nOphalen: ${dutchDate(start)}\nInleveren: ${dutchDate(end)}\n\nKlik op de link hieronder om je aanvraag te bevestigen. Pas daarna is de reservering definitief. De link verloopt na 24 uur.`,`${origin(req)}/?verify=${token}`); }
   catch(error){ message='De bevestigingsmail kon niet worden verzonden. Een medewerker ziet de fout en kan hem opnieuw versturen.'; }
   json(res,200,{id:code,message});
 });

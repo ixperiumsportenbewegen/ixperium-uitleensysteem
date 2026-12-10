@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#2d1240">
   <title>iXperium uitleenproef</title>
   <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
-  <link rel="stylesheet" href="/styles.css?v=8">
-  <script defer src="/app.js?v=10"></script>
+  <link rel="stylesheet" href="/styles.css?v=9">
+  <script defer src="/app.js?v=11"></script>
 </head>
 <body>
   <div class="demo-ribbon">GESLOTEN ONLINE PROEF · Alleen Meta Quest 3 is aan te vragen</div>
@@ -55,18 +55,19 @@
         <label>Inleveren <input id="end-input" type="datetime-local" required></label>
         <span class="period-location">⌖ &nbsp; iXperium Playground</span>
       </div>
+      <p class="quiet opening-hint">Ophalen en inleveren kan op werkdagen (ma t/m vr) tussen 9.00 en 17.00 uur bij de iXperium Playground.</p>
       <p id="exact-availability" class="exact-availability" role="status">Kies een geldige periode om de beschikbaarheid te controleren.</p>
 
       <details class="more-materials"><summary>Aantal Meta Quest 3-brillen aanpassen</summary><p class="quiet">Je kunt in deze proef meerdere Quest 3-brillen voor dezelfde periode aanvragen.</p><div id="product-grid" class="product-grid"></div></details>
 
-      <div class="section-heading checkout-heading"><div><span class="eyebrow">Stap 2</span><h2>Controleer je aanvraag</h2></div><p>Een medewerker beoordeelt iedere aanvraag voordat de reservering definitief is.</p></div>
+      <div class="section-heading checkout-heading"><div><span class="eyebrow">Stap 2</span><h2>Controleer je aanvraag</h2></div><p>Na je klik op de bevestigingsmail is de reservering definitief. Wij leggen de bril voor je klaar.</p></div>
       <div class="checkout-grid">
-        <div class="checkout-card"><h3>Jouw selectie</h3><div id="selection-summary" class="selection-summary"></div><p class="quiet">Een bril wordt pas voorlopig vastgehouden nadat je de link in de e-mail hebt aangeklikt.</p></div>
+        <div class="checkout-card"><h3>Jouw selectie</h3><div id="selection-summary" class="selection-summary"></div><p class="quiet">De bril wordt pas voor je gereserveerd nadat je de link in de e-mail hebt aangeklikt.</p></div>
         <form id="request-form" class="checkout-card">
           <h3>Jouw gegevens</h3>
           <label>Naam <input id="name-input" name="name" autocomplete="name" required placeholder="Voor- en achternaam"></label>
           <label>HAN-e-mailadres <input id="email-input" name="email" type="email" autocomplete="email" required placeholder="naam@han.nl"></label>
-          <p class="quiet">We sturen een bevestigingslink naar je HAN-e-mailadres. Pas na bevestiging wordt de voorraad voorlopig vastgehouden. Een medewerker beoordeelt daarna je aanvraag.</p>
+          <p class="quiet">We sturen een bevestigingslink naar je HAN-e-mailadres. Na je bevestiging is de reservering definitief en krijg je een mail zodra de bril klaarligt.</p>
           <button class="primary-button wide" type="submit">Aanvraag versturen <span>↗</span></button>
           <p id="request-feedback" class="feedback" role="status"></p>
         </form>
@@ -81,7 +82,7 @@
 
     <section id="staff-view" class="view hidden narrow-view">
       <span class="eyebrow">Beheer</span><h1>Voor medewerkers</h1>
-      <p class="view-intro">Beoordeel aanvragen voor Meta Quest 3. Een inlogcode wordt per e-mail verstuurd.</p>
+      <p class="view-intro">Werklijst voor de balie: klaarleggen, meegeven en innemen. Een inlogcode wordt per e-mail verstuurd.</p>
       <div id="staff-login" class="panel">
         <label>E-mailadres <input id="staff-email" type="email" value="ixperium.sportenbewegen@gmail.com"></label>
         <button type="button" id="code-button" class="secondary-button">Stuur inlogcode</button>
@@ -90,8 +91,8 @@
         <p id="login-feedback" class="feedback" role="status"></p>
       </div>
       <div id="staff-dashboard" class="hidden">
-        <div class="dashboard-tabs"><button type="button" id="requests-tab" class="tab active">Aanvragen</button><button type="button" id="inventory-tab" class="tab">Voorraad</button></div>
-        <div id="requests-panel"><div id="staff-stats" class="staff-stats"></div><div id="staff-requests" class="request-list"></div></div>
+        <div class="dashboard-tabs"><button type="button" id="requests-tab" class="tab active">Werklijst</button><button type="button" id="inventory-tab" class="tab">Voorraad</button></div>
+        <div id="requests-panel"><div class="work-toolbar"><span id="staff-updated" class="quiet"></span><button type="button" id="staff-refresh" class="secondary-button">Vernieuwen ↻</button></div><div id="staff-stats" class="staff-stats"></div><div id="staff-requests" class="request-list"></div></div>
         <div id="inventory-panel" class="hidden">
           <div class="panel"><h2>Quest 3-inventaris</h2><p>Deze lijst komt uit de gecontroleerde Excel-import. Een volgende versie importeren we bewust opnieuw.</p><div id="sync-status" class="sync-status"></div></div>
           <div id="inventory-list" class="inventory-list"></div>
@@ -101,6 +102,7 @@
     </section>
 
   </main>
+  <div id="staff-toast" class="staff-toast hidden" role="status" aria-live="polite"></div>
   <footer class="site-footer"><span>iXperium Sport en Bewegen · Gesloten proef</span><span>Gebaseerd op de bestaande Smart Mirror-catalogus</span></footer>
 </body>
 </html>
