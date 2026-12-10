@@ -93,6 +93,7 @@ export function sourceHash(file: DriveFile): string {
     if (!file.version) throw new Error('Google Spreadsheet zonder versienummer.');
     return `gsheet-${file.id}-v${file.version}`;
   }
-  if ((file.mimeType === XLSX || file.mimeType === XLSM) && file.md5Checksum) return file.md5Checksum;
+  const mime = (file.mimeType || '').toLowerCase();
+  if ((mime === XLSX || mime === XLSM.toLowerCase()) && file.md5Checksum) return file.md5Checksum;
   throw new Error(`De bron moet een Google Spreadsheet, .xlsx of .xlsm zijn (nu: ${file.mimeType}).`);
 }
