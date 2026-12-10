@@ -59,12 +59,20 @@ async function recordError(hash: string, modified: string | undefined, message: 
   }
 }
 
+// Toegang: CATALOG_SYNC_SECRET als die is ingesteld, anders het geheim uit Supabase Vault (catalog_sync_secret).
+async function authorized(given: string): Promise<boolean> {
+  if (given.length < 32) return false;
+  if (sharedSecret) return given === sharedSecret;
+  try { return (await database('rpc/catalog_sync_secret_matches', 'POST', { p_secret: given })) === true; }
+  catch { return false; }
+}
+
 Deno.serve(async request => {
   if (request.method !== 'POST') return response({ error: 'Alleen POST is toegestaan.' }, 405);
-  if (!sharedSecret || request.headers.get('x-sync-secret') !== sharedSecret)
-    return response({ error: 'Geen toegang.' }, 401);
   if (!supabaseUrl || !serviceKey || !workbookId || !imageFolderId || !serviceAccount)
     return response({ error: 'Synchronisatie is nog niet volledig geconfigureerd.' }, 503);
+  if (!(await authorized(request.headers.get('x-sync-secret') || '')))
+    return response({ error: 'Geen toegang.' }, 401);
   let metadata: DriveFile | undefined;
   try {
     const token = await driveToken(serviceAccount);
