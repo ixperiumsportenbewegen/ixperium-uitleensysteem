@@ -39,6 +39,8 @@ export async function driveToken(rawAccount: string): Promise<string> {
 export type DriveFile = { id: string; name: string; mimeType: string; md5Checksum?: string; modifiedTime?: string; size?: string; parents?: string[]; version?: string };
 export const GOOGLE_SHEET = 'application/vnd.google-apps.spreadsheet';
 export const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+// .xlsm: zelfde opbouw als .xlsx; we lezen alleen celwaarden, macro's worden nooit uitgevoerd.
+export const XLSM = 'application/vnd.ms-excel.sheet.macroEnabled.12';
 
 export async function driveJson(path: string, token: string): Promise<any> {
   const response = await fetch(`https://www.googleapis.com/drive/v3/${path}`, {
@@ -91,6 +93,6 @@ export function sourceHash(file: DriveFile): string {
     if (!file.version) throw new Error('Google Spreadsheet zonder versienummer.');
     return `gsheet-${file.id}-v${file.version}`;
   }
-  if (file.mimeType === XLSX && file.md5Checksum) return file.md5Checksum;
-  throw new Error('De bron moet een Google Spreadsheet of een .xlsx-bestand zijn (geen .xlsm of ander formaat).');
+  if ((file.mimeType === XLSX || file.mimeType === XLSM) && file.md5Checksum) return file.md5Checksum;
+  throw new Error(`De bron moet een Google Spreadsheet, .xlsx of .xlsm zijn (nu: ${file.mimeType}).`);
 }
