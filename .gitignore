@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+!.env.example
+.vercel/
+data/
+__pycache__/
+*.pyc
+*.xlsx
+*.xlsm
+*.sqlite3

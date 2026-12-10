@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#2d1240">
+  <title>iXperium uitleenproef</title>
+  <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
+  <link rel="stylesheet" href="/styles.css?v=8">
+  <script defer src="/app.js?v=10"></script>
+</head>
+<body>
+  <div class="demo-ribbon">TESTVERSIE · Voorraad pas na controle · Geen echte e-mail</div>
+  <header class="site-header">
+    <a class="brand" href="/" aria-label="iXperium uitleenproef, startpagina">
+      <img src="/assets/ixperium-logo-purple.png" alt="iXperium">
+      <span>Sport en Bewegen <small>Uitleenproef</small></span>
+    </a>
+    <nav class="main-nav" aria-label="Hoofdnavigatie">
+      <button type="button" data-view="catalog" class="nav-button active">Materialen lenen</button>
+      <button type="button" data-view="staff" class="nav-button admin-only">Beheer</button>
+      <button type="button" data-view="outbox" class="nav-button admin-only">Testpostvak <span id="mail-count" class="count">0</span></button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="catalog-view" class="view">
+      <div class="catalog-intro"><span class="eyebrow">iXperium Sport en Bewegen</span><h1>Wat wil je lenen?</h1><p>Ontdek materialen voor sport en bewegen. Bekijk een product en kies daarna wanneer je het wilt lenen.</p></div>
+      <div id="category-list" class="category-list" aria-label="Productcategorieën"></div>
+      <div id="catalog-grid" class="product-grid"></div>
+    </section>
+
+    <section id="detail-view" class="view hidden">
+      <button type="button" class="text-button" data-view="catalog">← Terug naar catalogus</button>
+      <div id="product-detail"></div>
+    </section>
+
+    <section id="availability-view" class="view hidden narrow-view">
+      <button type="button" class="text-button" data-view="catalog">← Terug naar catalogus</button>
+      <span class="eyebrow">Product en beschikbaarheid</span>
+      <div id="availability-product"></div>
+      <div class="week-toolbar"><h2>Komende zeven dagen</h2><div><button type="button" id="week-prev" class="secondary-button" aria-label="Vorige week">←</button><button type="button" id="week-next" class="secondary-button" aria-label="Volgende week">→</button></div></div>
+      <p id="week-range" class="week-range"></p>
+      <p class="quiet">Dagindicatie voor 10.00 uur tot 10.00 uur de volgende dag. Kies daarna je exacte tijden; die controleren we opnieuw.</p>
+      <div id="day-strip" class="day-strip" aria-label="Beschikbaarheid per dag"></div>
+      <p id="week-feedback" class="feedback" role="status"></p>
+      <button type="button" id="start-loan" class="primary-button">Vraag uitleen aan <span>→</span></button>
+    </section>
+
+    <section id="loan-view" class="view hidden">
+      <button type="button" class="text-button" data-view="availability">← Terug naar beschikbaarheid</button>
+      <div class="section-heading first-heading"><div><span class="eyebrow">Stap 1</span><h2>Kies je leenperiode</h2></div><p>We controleren de precieze ophaal- en inlevertijd voor je volledige selectie.</p></div>
+      <div class="period-panel">
+        <label>Ophalen <input id="start-input" type="datetime-local" required></label>
+        <div class="arrow" aria-hidden="true">→</div>
+        <label>Inleveren <input id="end-input" type="datetime-local" required></label>
+        <span class="period-location">⌖ &nbsp; iXperium Playground</span>
+      </div>
+      <p id="exact-availability" class="exact-availability" role="status">Kies een geldige periode om de beschikbaarheid te controleren.</p>
+
+      <details class="more-materials"><summary>Andere materialen toevoegen (optioneel)</summary><p class="quiet">Alle gekozen materialen krijgen dezelfde periode. Een verplichte tablet voegen we automatisch toe.</p><div id="product-grid" class="product-grid"></div></details>
+
+      <div class="section-heading checkout-heading"><div><span class="eyebrow">Stap 2</span><h2>Controleer je aanvraag</h2></div><p>Een medewerker beoordeelt iedere aanvraag voordat de reservering definitief is.</p></div>
+      <div class="checkout-grid">
+        <div class="checkout-card"><h3>Jouw selectie</h3><div id="selection-summary" class="selection-summary"></div><p class="quiet">Een verplichte iXperium-tablet wordt automatisch toegevoegd. Optionele tablets gebruiken dezelfde voorraad.</p></div>
+        <form id="request-form" class="checkout-card">
+          <h3>Jouw gegevens</h3>
+          <label>Naam <input id="name-input" name="name" autocomplete="name" required placeholder="Voor- en achternaam"></label>
+          <label>HAN-e-mailadres <input id="email-input" name="email" type="email" autocomplete="email" required placeholder="naam@han.nl"></label>
+          <p class="quiet">We sturen een bevestigingslink naar het testpostvak. Pas na bevestiging wordt de voorraad voorlopig vastgehouden.</p>
+          <button class="primary-button wide" type="submit">Aanvraag versturen <span>↗</span></button>
+          <p id="request-feedback" class="feedback" role="status"></p>
+        </form>
+      </div>
+    </section>
+
+    <section id="status-view" class="view hidden narrow-view">
+      <button type="button" class="text-button" data-view="catalog">← Terug naar materialen</button>
+      <span class="eyebrow">Mijn aanvraag</span><h1>Aanvraag volgen</h1>
+      <div id="status-content" class="panel"></div>
+    </section>
+
+    <section id="staff-view" class="view hidden narrow-view">
+      <span class="eyebrow">Beheer</span><h1>Voor medewerkers</h1>
+      <p class="view-intro">Beoordeel aanvragen en houd bij welke materialen zijn uitgegeven. De code staat voor deze proef in het testpostvak.</p>
+      <div id="staff-login" class="panel">
+        <label>E-mailadres <input id="staff-email" type="email" value="beheer@demo.local"></label>
+        <button type="button" id="code-button" class="secondary-button">Stuur inlogcode</button>
+        <label>Code uit testpostvak <input id="staff-code" inputmode="numeric" autocomplete="one-time-code" placeholder="6 cijfers"></label>
+        <button type="button" id="login-button" class="primary-button">Inloggen</button>
+        <p id="login-feedback" class="feedback" role="status"></p>
+      </div>
+      <div id="staff-dashboard" class="hidden">
+        <div class="dashboard-tabs"><button type="button" id="requests-tab" class="tab active">Aanvragen</button><button type="button" id="inventory-tab" class="tab">Voorraad</button></div>
+        <div id="requests-panel"><div id="staff-stats" class="staff-stats"></div><div id="staff-requests" class="request-list"></div></div>
+        <div id="inventory-panel" class="hidden">
+          <div class="panel"><h2>Excel en synchronisatie</h2><p>Producten, exemplaren en tabletgeschiktheid worden in het gedeelde Excel-bestand bijgehouden. Tijdelijke blokkades kun je hieronder instellen.</p><div id="sync-status" class="sync-status"></div><button id="sync-now" type="button" class="secondary-button">Lokale Excel-kopie nu controleren</button><p id="inventory-feedback" class="feedback" role="status"></p></div>
+          <div id="inventory-list" class="inventory-list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="outbox-view" class="view hidden narrow-view">
+      <span class="eyebrow">Lokale proef</span><h1>Testpostvak</h1>
+      <p class="view-intro">Hier verschijnen bevestigingslinks, statusberichten en medewerkerscodes. Er wordt geen echte e-mail verzonden.</p>
+      <button type="button" id="refresh-mail" class="secondary-button">Berichten verversen</button>
+      <div id="outbox-list" class="mail-list"></div>
+    </section>
+  </main>
+  <footer class="site-footer"><span>iXperium Sport en Bewegen · Lokale testversie</span><span>Gebaseerd op de bestaande Smart Mirror-catalogus</span></footer>
+</body>
+</html>

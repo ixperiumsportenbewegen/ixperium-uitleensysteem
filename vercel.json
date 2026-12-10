@@ -1,0 +1,10 @@
+{
+  "version": 2,
+  "framework": null,
+  "rewrites": [
+    { "source": "/beheer", "destination": "/index.html" }
+  ],
+  "headers": [
+    { "source": "/api/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-store" }] }
+  ]
+}

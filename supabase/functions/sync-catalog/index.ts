@@ -1,0 +1,106 @@
+import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
+import { driveToken, fileBytes, fileMetadata, imageFiles, type DriveFile } from './drive.ts';
+import { parseWorkbook } from './parse.ts';
+
+const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
+const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
+const sharedSecret = Deno.env.get('CATALOG_SYNC_SECRET') || '';
+// Drive IDs are ordinary references, not credentials. Secrets remain in Edge settings.
+const sourceFolderId = Deno.env.get('GOOGLE_SOURCE_FOLDER_ID') || '1DHpC_AF7e7jLOpv-GGt1a0cHyFjZdZIl';
+const workbookId = Deno.env.get('GOOGLE_WORKBOOK_FILE_ID') || '1RfVKZIxS5OblaJlpiviTTbtRLQi_fqhS';
+const imageFolderId = Deno.env.get('GOOGLE_IMAGE_FOLDER_ID') || '1Sg7gOg5E-v6M7cJMZD6DroJjxo_fuDAm';
+const serviceAccount = Deno.env.get('GOOGLE_SERVICE_ACCOUNT_JSON') || '';
+const headers = { apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': 'application/json' };
+
+function response(body: object, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
+}
+
+async function database(path: string, method = 'GET', body?: unknown, extra?: Record<string,string>): Promise<any> {
+  const result = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
+    method, headers: { ...headers, ...(extra || {}) }, body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!result.ok) throw new Error(`Databasefout ${result.status}: ${(await result.text()).slice(0,500)}`);
+  const text = await result.text();
+  return text ? JSON.parse(text) : null;
+}
+
+async function uploadImage(file: DriveFile, token: string): Promise<string> {
+  if (!file.md5Checksum || !['image/jpeg','image/png','image/webp'].includes(file.mimeType))
+    throw new Error(`Afbeelding ${file.name} heeft geen ondersteund formaat of checksum.`);
+  if (Number(file.size || 0) > 10485760) throw new Error(`Afbeelding ${file.name} is groter dan 10 MB.`);
+  const key = `products/${file.md5Checksum}-${file.name}`;
+  const url = `${supabaseUrl}/storage/v1/object/catalog-images/${key.split('/').map(encodeURIComponent).join('/')}`;
+  const bytes = await fileBytes(file.id, token);
+  const afterDownload = await fileMetadata(file.id, token);
+  if (afterDownload.md5Checksum !== file.md5Checksum)
+    throw new Error(`Afbeelding ${file.name} veranderde tijdens de controle; probeer opnieuw.`);
+  const result = await fetch(url, { method: 'POST', headers: {
+    apikey: serviceKey, Authorization: `Bearer ${serviceKey}`, 'Content-Type': file.mimeType,
+    'Cache-Control': 'public, max-age=31536000, immutable',
+  }, body: bytes });
+  if (!result.ok && result.status !== 409) throw new Error(`Afbeelding ${file.name} kon niet worden opgeslagen (${result.status}).`);
+  return `${supabaseUrl}/storage/v1/object/public/catalog-images/${key.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+async function recordError(hash: string, modified: string | undefined, message: string): Promise<void> {
+  try {
+    await database('catalog_sync_runs', 'POST', {
+      source_hash: hash || 'onbekend', source_modified_at: modified || null,
+      state: 'error', details: message.split('\n').slice(0,100),
+    }, { Prefer: 'return=minimal' });
+  } catch (error) {
+    console.error('Synchronisatiefout kon niet worden opgeslagen:', error);
+  }
+}
+
+Deno.serve(async request => {
+  if (request.method !== 'POST') return response({ error: 'Alleen POST is toegestaan.' }, 405);
+  if (!sharedSecret || request.headers.get('x-sync-secret') !== sharedSecret)
+    return response({ error: 'Geen toegang.' }, 401);
+  if (!supabaseUrl || !serviceKey || !workbookId || !imageFolderId || !serviceAccount)
+    return response({ error: 'Synchronisatie is nog niet volledig geconfigureerd.' }, 503);
+  let metadata: DriveFile | undefined;
+  try {
+    const token = await driveToken(serviceAccount);
+    metadata = await fileMetadata(workbookId, token);
+    if (!metadata.parents?.includes(sourceFolderId))
+      throw new Error('Het Excel-bestand staat niet in de ingestelde gedeelde bronmap.');
+    if (metadata.mimeType !== 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' || !metadata.md5Checksum)
+      throw new Error('De bron moet één opgeslagen .xlsx-bestand zijn.');
+    const hash = metadata.md5Checksum;
+    const states = await database('catalog_sync_state?select=observed_hash,observed_at,published_hash&singleton=eq.true');
+    const state = states[0];
+    if (!state) throw new Error('Synchronisatiestatus ontbreekt in Supabase.');
+    if (state.published_hash === hash) return response({ state: 'unchanged' });
+    if (state.observed_hash !== hash) {
+      await database('catalog_sync_state?singleton=eq.true', 'PATCH',
+        { observed_hash: hash, observed_at: new Date().toISOString() }, { Prefer: 'return=minimal' });
+      return response({ state: 'waiting_for_stable_save' });
+    }
+    if (!state.observed_at || Date.now() - new Date(state.observed_at).getTime() < 110000)
+      return response({ state: 'waiting_for_stable_save' });
+    const bytes = await fileBytes(workbookId, token);
+    const afterDownload = await fileMetadata(workbookId, token);
+    if (afterDownload.md5Checksum !== hash) return response({ state: 'changed_during_download' });
+    const snapshot = await parseWorkbook(bytes);
+    const images = await imageFiles(imageFolderId, token);
+    const urls = new Map<string,string>();
+    for (const name of snapshot.imageNames) {
+      const image = images.get(name);
+      if (!image) throw new Error(`Producten!H: afbeelding ${name} ontbreekt in de gedeelde afbeeldingsmap.`);
+      urls.set(name, await uploadImage(image, token));
+    }
+    for (const product of snapshot.products) product.image_url = product.image_name ? urls.get(product.image_name) : '';
+    const result = await database('rpc/publish_catalog_snapshot', 'POST', {
+      snapshot: { products: snapshot.products, units: snapshot.units, compatibility: snapshot.compatibility },
+      p_source_hash: hash, p_source_modified_at: metadata.modifiedTime || null,
+    });
+    return response({ state: 'published', result });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('Catalogussynchronisatie:', message);
+    await recordError(metadata?.md5Checksum || '', metadata?.modifiedTime, message);
+    return response({ state: 'error', error: message.split('\n').slice(0,10) }, 422);
+  }
+});
