@@ -22,6 +22,8 @@
   var staffData = null;
   var staffTimer = null;
   var staffBusy = false;
+  var editingId = "";
+  var mailDraft = null;
   function amsParts(value) {
     var parts = {};
     new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Amsterdam", weekday: "short", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"}).formatToParts(new Date(value)).forEach(function (p) { parts[p.type] = p.value; });
@@ -37,6 +39,11 @@
     var d = new Date(day + "T12:00:00");
     do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
     return dateInput(d).slice(0, 10);
+  }
+  function amsInput(value) {
+    var parts = {};
+    new Intl.DateTimeFormat("en-GB", {timeZone: "Europe/Amsterdam", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23"}).formatToParts(new Date(value)).forEach(function (p) { parts[p.type] = p.value; });
+    return parts.year + "-" + parts.month + "-" + parts.day + "T" + parts.hour + ":" + parts.minute;
   }
   function todayKey() { return amsParts(new Date()).day; }
 
@@ -295,7 +302,7 @@
     staffTimer = window.setInterval(function () { if (!document.hidden) refreshStaff(false); }, 60000);
   }
   async function refreshStaff(manual) {
-    if (!staffReady || staffBusy) return;
+    if (!staffReady || staffBusy || editingId || mailDraft) return;
     if (document.activeElement && document.activeElement.matches && document.activeElement.matches("#staff-requests input")) return;
     try { renderStaffRequests(await api("/api/staff/requests")); if (manual) staffToast("Werklijst bijgewerkt."); }
     catch (error) { if (/Log/.test(error.message)) loadStaff(); else staffToast(error.message, true); }
@@ -335,8 +342,62 @@
     if (kind === "ready") actions = btn("issue", "✓ Meegegeven", true) + btn("unprepare", "Toch niet klaar") + btn("reject", "Annuleren") + note;
     if (kind === "issued" || kind === "late") actions = btn("return", "✓ Ingeleverd", true) + note;
     if (kind === "pending") actions = btn("approve", "Goedkeuren", true) + btn("reject", "Afwijzen") + note;
+    if (actions) actions = actions.replace("<input", btn("edit", "Wijzigen") + "<input");
+    if (req.modified_at) meta.push("Gewijzigd " + esc(dayWord(req.modified_at)) + (req.modified_by ? " door " + esc(req.modified_by) : ""));
+    var editing = editingId === req.id || !!(mailDraft && mailDraft.id === req.id);
+    if (editingId === req.id) actions = editForm(req);
+    if (mailDraft && mailDraft.id === req.id) actions = mailPanel();
     var badge = req.overdue ? "Te laat" : (req.status === "confirmed" && req.prepared ? "Ligt klaar" : statusName(req.status));
-    return '<article class="request-card kind-' + kind + '"><div class="card-top"><span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span>' + when + '</div><h3>' + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a><br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions">' + actions + '</div>' : "") + '</article>';
+    return '<article class="request-card kind-' + kind + '"><div class="card-top"><span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span>' + when + '</div><h3>' + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a><br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
+  }
+  function editForm(req) {
+    var issued = req.status === "issued";
+    var item = req.items[0] || {};
+    var products = (staffData && staffData.products) || [];
+    if (item.product_id && !products.some(function (p) { return p.id === item.product_id; })) products = products.concat([{id: item.product_id, name: item.name}]);
+    var options = products.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === item.product_id ? " selected" : "") + '>' + esc(p.name) + (p.total ? " (" + p.total + " in totaal)" : "") + '</option>'; }).join("");
+    return '<form class="edit-form" data-edit-form="' + esc(req.id) + '">' +
+      (issued ? '<p class="quiet">Deze reservering is al meegegeven. Je kunt alleen het inlevermoment aanpassen.</p>' : "") +
+      '<label>Product <select name="product" ' + (issued ? "disabled" : "") + '>' + options + '</select></label>' +
+      '<label>Aantal <input name="quantity" type="number" min="1" max="20" value="' + esc(item.quantity || 1) + '" ' + (issued ? "disabled" : "") + '></label>' +
+      '<label>Ophalen <input name="start" type="datetime-local" value="' + esc(amsInput(req.start)) + '" ' + (issued ? "disabled" : "") + '></label>' +
+      '<label>Inleveren <input name="end" type="datetime-local" value="' + esc(amsInput(req.end)) + '"></label>' +
+      '<div class="edit-buttons"><button type="submit" class="primary-button">Wijziging opslaan</button><button type="button" class="secondary-button" data-edit-cancel>Annuleren</button></div></form>';
+  }
+  function mailPanel() {
+    return '<form class="edit-form mail-form" data-mail-form="' + esc(mailDraft.id) + '"><p class="mail-intro"><strong>Wijziging opgeslagen.</strong> Wil je de lener een mail sturen? Je kunt de tekst nog aanpassen.</p>' +
+      '<label>Onderwerp <input name="subject" value="' + esc(mailDraft.subject) + '"></label>' +
+      '<label>Bericht <textarea name="body" rows="11">' + esc(mailDraft.body) + '</textarea></label>' +
+      '<div class="edit-buttons"><button type="submit" class="primary-button">Mail versturen</button><button type="button" class="secondary-button" data-mail-skip>Geen mail sturen</button></div></form>';
+  }
+  function rerenderStaff() { if (staffData) renderStaffRequests(staffData); }
+  async function submitEdit(form) {
+    var id = form.dataset.editForm;
+    var req = staffData.requests.find(function (r) { return r.id === id; });
+    var start = form.elements.start.value, end = form.elements.end.value;
+    if (!start || !end || end <= start) return staffToast("Kies een inlevermoment na het ophaalmoment.", true);
+    var outside = (!form.elements.start.disabled && !isOpen(start)) || !isOpen(end);
+    if (outside && !window.confirm("Dit moment valt buiten de openingstijden (werkdagen 9.00 tot 17.00 uur). Toch opslaan?")) return;
+    var button = form.querySelector("button[type=submit]");
+    button.disabled = true;
+    try {
+      var result = await post("/api/staff/request-action", {id: id, action: "modify", product_id: form.elements.product.value, quantity: Number(form.elements.quantity.value), start: new Date(start).toISOString(), end: new Date(end).toISOString()});
+      editingId = "";
+      mailDraft = {id: id, subject: result.draft.subject, body: result.draft.body};
+      if (result.units_changed && req && req.status === "confirmed") staffToast("Opgeslagen. Er zijn andere exemplaren gekozen, dus de reservering staat weer bij Klaarleggen.");
+      staffData = await api("/api/staff/requests");
+      rerenderStaff();
+    } catch (error) { staffToast(error.message, true); button.disabled = false; }
+  }
+  async function submitMail(form) {
+    var button = form.querySelector("button[type=submit]");
+    button.disabled = true;
+    try {
+      await post("/api/staff/request-action", {id: form.dataset.mailForm, action: "mail", subject: form.elements.subject.value, body: form.elements.body.value});
+      mailDraft = null;
+      staffToast("Mail verstuurd.");
+      rerenderStaff();
+    } catch (error) { staffToast(error.message, true); button.disabled = false; }
   }
   function staffSection(id, title, hint, list, kind, empty) {
     return '<section class="work-section" id="' + id + '"><div class="work-head"><h2>' + esc(title) + ' <span class="work-count">' + list.length + '</span></h2><p class="quiet">' + esc(hint) + '</p></div>' + (list.length ? list.map(function (req) { return staffCard(req, kind); }).join("") : '<p class="quiet empty-note">' + esc(empty) + '</p>') + '</section>';
@@ -371,6 +432,7 @@
     document.title = (todo ? "(" + todo + ") " : "") + "Beheer · iXperium uitleen";
   }
   async function staffAction(id, action, button) {
+    if (action === "edit") { editingId = id; mailDraft = null; rerenderStaff(); return; }
     var noteInput = document.querySelector('[data-note-for="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
     var note = noteInput ? noteInput.value.trim() : "";
     if (action === "reject" && !window.confirm("Reservering " + id + " annuleren? De lener krijgt hiervan een mail" + (note ? " met de reden." : ".") )) return;
@@ -452,6 +514,15 @@
       catch (error) { showFeedback("login-feedback", error.message, true); }
     });
     el("staff-requests").addEventListener("click", function (event) { var b = event.target.closest("[data-staff-action]"); if (b) staffAction(b.dataset.id, b.dataset.staffAction, b); });
+    el("staff-requests").addEventListener("submit", function (event) {
+      event.preventDefault();
+      if (event.target.dataset.editForm) submitEdit(event.target);
+      if (event.target.dataset.mailForm) submitMail(event.target);
+    });
+    el("staff-requests").addEventListener("click", function (event) {
+      if (event.target.closest("[data-edit-cancel]")) { editingId = ""; rerenderStaff(); }
+      if (event.target.closest("[data-mail-skip]")) { mailDraft = null; staffToast("Opgeslagen zonder mail."); rerenderStaff(); }
+    });
     el("staff-stats").addEventListener("click", function (event) { var b = event.target.closest("[data-jump]"); if (b && el(b.dataset.jump)) el(b.dataset.jump).scrollIntoView({behavior: "smooth", block: "start"}); });
     el("staff-refresh").addEventListener("click", function () { refreshStaff(true); });
     document.addEventListener("visibilitychange", function () { if (!document.hidden && staffReady) refreshStaff(false); });

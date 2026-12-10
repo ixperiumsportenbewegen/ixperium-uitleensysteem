@@ -1,25 +1,65 @@
 import {handle,json,body,requireStaff,db,rpc,sendEmail,fail,dutchDate} from '../../lib/index.js';
-const ACTIONS=['approve','prepare','unprepare','issue','return','reject'];
+const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail'];
+const SIGNATURE='\n\nGroet,\niXperium Sport en Bewegen';
+
+async function productNames(){
+  const rows=await db('catalog_products',{query:'select=id,name'});
+  return new Map(rows.map(p=>[p.id,p.name]));
+}
+function itemText(items,names){ return (items||[]).map(i=>`${i.quantity}× ${names.get(i.product_id)||i.product_id}`).join(', '); }
+
 export default handle(async(req,res)=>{
   const staff=await requireStaff(req);
   const input=body(req);
   if(!ACTIONS.includes(input.action)) fail(400,'Onbekende actie.');
-  const note=String(input.note||'').trim().slice(0,1000);
-  const rows=await db('loan_requests',{query:`select=id&code=eq.${encodeURIComponent(input.id||'')}&limit=1`});
+  const rows=await db('loan_requests',{query:`select=id,code,borrower_name,borrower_email&code=eq.${encodeURIComponent(input.id||'')}&limit=1`});
   if(!rows.length) fail(404,'Aanvraag niet gevonden.');
+  const request=rows[0];
+
+  // Vrije mail van de beheerder aan de lener van deze reservering (bijv. na een wijziging).
+  if(input.action==='mail'){
+    const subject=String(input.subject||'').trim().slice(0,200), text=String(input.body||'').trim().slice(0,5000);
+    if(subject.length<3 || text.length<5) fail(400,'Vul een onderwerp en bericht in.');
+    try { await sendEmail(request.borrower_email,subject,text); }
+    catch(error){ fail(502,'De mail kon niet worden verstuurd. Hij staat onder Mislukte e-mails.'); }
+    return json(res,200,{mailed:true});
+  }
+
+  // Wijzigen van product, aantal en/of ophaal- en inlevermoment.
+  if(input.action==='modify'){
+    const start=new Date(input.start), end=new Date(input.end);
+    if(!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end<=start) fail(400,'Kies een geldig ophaal- en inlevermoment.');
+    const quantity=Number(input.quantity);
+    let result;
+    try { result=await rpc('staff_modify_request',{p_request_id:request.id,p_product:String(input.product_id||''),p_quantity:Number.isInteger(quantity)?quantity:null,p_start:start.toISOString(),p_end:end.toISOString(),p_staff:staff}); }
+    catch(error){ fail(409,'Wijzigen lukt niet: in deze periode zijn niet genoeg exemplaren vrij, of de reservering kan niet meer worden aangepast.'); }
+    const names=await productNames();
+    const lines=[];
+    const oldItems=itemText(result.old.items,names), newItems=itemText(result.new.items,names);
+    if(oldItems!==newItems) lines.push(`Materiaal: ${newItems} (was ${oldItems})`); else lines.push(`Materiaal: ${newItems}`);
+    const samePickup=new Date(result.old.pickup_at).getTime()===new Date(result.new.pickup_at).getTime();
+    const sameReturn=new Date(result.old.return_at).getTime()===new Date(result.new.return_at).getTime();
+    lines.push(`Ophalen: ${dutchDate(result.new.pickup_at)}${samePickup?'':` (was ${dutchDate(result.old.pickup_at)})`}`);
+    lines.push(`Inleveren: ${dutchDate(result.new.return_at)}${sameReturn?'':` (was ${dutchDate(result.old.return_at)})`}`);
+    const draft={subject:`Je reservering ${result.code} is aangepast`,
+      body:`Hoi ${result.name},\n\nWe hebben je reservering bij iXperium Sport en Bewegen aangepast. Dit zijn de nieuwe gegevens:\n\n${lines.join('\n')}\n\nKlopt er iets niet of past dit niet? Laat het ons dan weten.${SIGNATURE}`};
+    return json(res,200,{status:result.status,units_changed:result.units_changed,draft});
+  }
+
+  const note=String(input.note||'').trim().slice(0,1000);
   let r;
-  try { r=await rpc('staff_request_action',{p_request_id:rows[0].id,p_action:input.action,p_staff:staff,p_note:note}); }
+  try { r=await rpc('staff_request_action',{p_request_id:request.id,p_action:input.action,p_staff:staff,p_note:note}); }
   catch(error){ fail(409,'Deze actie past niet (meer) bij de status van de aanvraag. Ververs de werklijst.'); }
   const mail={
-    approve:[`Reservering bevestigd: ${r.code}`,`Je reservering is bevestigd. Je kunt de bril ophalen op ${dutchDate(r.pickup_at)} bij de iXperium Playground.`],
-    prepare:[`Je bril ligt klaar: ${r.code}`,`Je Meta Quest 3 ligt klaar bij de iXperium Playground. Je kunt hem ophalen op ${dutchDate(r.pickup_at)}. Neem je HAN-pas mee.`],
-    issue:[`Meegegeven: ${r.code}`,`Je hebt de Meta Quest 3 opgehaald. Lever hem uiterlijk ${dutchDate(r.return_at)} weer in bij de iXperium Playground (werkdagen 9.00 tot 17.00 uur). Veel plezier!`],
-    return:[`Ingeleverd: ${r.code}`,`Bedankt! We hebben je Meta Quest 3 weer ontvangen.`],
-    reject:[`Reservering geannuleerd: ${r.code}`,`Je aanvraag of reservering is helaas door iXperium geannuleerd.${note?`\n\nReden: ${note}`:''}\n\nHeb je vragen? Mail dan naar het iXperium Sport en Bewegen.`]
+    approve:[`Reservering bevestigd: ${r.code}`,`Je reservering is bevestigd. Je kunt je materiaal ophalen op ${dutchDate(r.pickup_at)} bij de iXperium Playground.`],
+    prepare:[`Je materiaal ligt klaar: ${r.code}`,`Je materiaal ligt klaar bij de iXperium Playground. Je kunt het ophalen op ${dutchDate(r.pickup_at)}. Neem je HAN-pas mee.`],
+    issue:[`Meegegeven: ${r.code}`,`Je hebt je materiaal opgehaald. Lever het uiterlijk ${dutchDate(r.return_at)} weer in bij de iXperium Playground (werkdagen 9.00 tot 17.00 uur). Veel plezier!`],
+    return:[`Ingeleverd: ${r.code}`,`Bedankt! We hebben je materiaal weer ontvangen.`],
+    reject:[`Reservering geannuleerd: ${r.code}`,`Je aanvraag of reservering is helaas door iXperium geannuleerd.${note?`\n\nReden: ${note}`:''}\n\nHeb je vragen? Mail dan naar iXperium Sport en Bewegen.`]
   }[input.action];
   let mailed=false;
   if(mail){
-    try { await sendEmail(r.email,mail[0],`Hoi ${r.name},\n\n${mail[1]}\n\nGroet,\niXperium Sport en Bewegen`); mailed=true; }
+    try { await sendEmail(r.email,mail[0],`Hoi ${r.name},\n\n${mail[1]}${SIGNATURE}`); mailed=true; }
     catch(error){ console.error('Mail na actie mislukt:',r.code,input.action); }
   }
   json(res,200,{status:r.status,prepared:r.prepared,mailed});
