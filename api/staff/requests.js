@@ -1,5 +1,5 @@
 import {handle,json,requireStaff,db,QUEST,isOverdue} from '../../lib/index.js';
-const FIELDS='modified_at,modified_by,id,code,borrower_name,borrower_email,pickup_at,return_at,status,created_at,prepared_at,prepared_by,issued_at,issued_by,returned_at,returned_by,return_note,staff_note';
+const FIELDS='unit_issue_ack_at,unit_issue_ack_by,modified_at,modified_by,id,code,borrower_name,borrower_email,pickup_at,return_at,status,created_at,prepared_at,prepared_by,issued_at,issued_by,returned_at,returned_by,return_note,staff_note';
 export default handle(async(req,res)=>{
   const email=await requireStaff(req);
   if(req.query.view==='inventory'){
@@ -37,14 +37,15 @@ export default handle(async(req,res)=>{
   const counts=usable.reduce((m,u)=>m.set(u.product_id,(m.get(u.product_id)||0)+1),new Map());
   const products=catalog.filter(p=>p.inventory_checked&&p.catalog_visible&&p.content_approved&&counts.get(p.id)).map(p=>({id:p.id,name:p.name,total:counts.get(p.id)}));
   const unitIds=[...new Set(allocations.map(a=>a.unit_id))];
-  const units=unitIds.length?await db('inventory_units',{query:`select=id,code&id=in.(${unitIds.join(',')})`}):[];
-  const codes=new Map(units.map(u=>[u.id,u.code]));
+  const units=unitIds.length?await db('inventory_units',{query:`select=id,code,source_status,temporarily_blocked,updated_at&id=in.(${unitIds.join(',')})`}):[];
+  const unitMap=new Map(units.map(u=>[u.id,u]));
   json(res,200,{staff:email,now:new Date().toISOString(),products,requests:rows.map(r=>({
     id:r.code,name:r.borrower_name,email:r.borrower_email,start:r.pickup_at,end:r.return_at,status:r.status,created_at:r.created_at,
     prepared:!!r.prepared_at,prepared_at:r.prepared_at,prepared_by:r.prepared_by,issued_at:r.issued_at,issued_by:r.issued_by,
     returned_at:r.returned_at,returned_by:r.returned_by,return_note:r.return_note,staff_note:r.staff_note,overdue:isOverdue(r),
     items:items.filter(i=>i.request_id===r.id).map(i=>({product_id:i.product_id,name:names.get(i.product_id)||i.product_id,quantity:i.quantity})),modified_at:r.modified_at,modified_by:r.modified_by,
-    units:currentUnits(allocations,r).map(a=>({code:codes.get(a.unit_id)||'Onbekend'})).sort((a,b)=>a.code.localeCompare(b.code))}))});
+    unit_issue_ack_at:r.unit_issue_ack_at,unit_issue_ack_by:r.unit_issue_ack_by,
+    ...unitInfo(currentUnits(allocations,r),unitMap,r)}))});
 });
 
 // Open reserveringen: alleen de actieve exemplaren. Afgeronde: de exemplaren van de laatste periode.
@@ -54,4 +55,14 @@ function currentUnits(allocations,r){
   const same=(x,y)=>new Date(x).getTime()===new Date(y).getTime();
   const list=open?own.filter(a=>a.active):own.filter(a=>same(a.start_at,r.pickup_at)&&same(a.end_at,r.return_at));
   return [...new Map(list.map(a=>[a.unit_id,a])).values()];
+}
+
+// Exemplaren bij een reservering, plus een melding als een exemplaar niet (meer) inzetbaar is.
+function unitInfo(list,unitMap,r){
+  const units=list.map(a=>{const u=unitMap.get(a.unit_id)||{};return {code:u.code||'Onbekend',status:u.source_status||'',ok:u.source_status==='inzetbaar'&&!u.temporarily_blocked,updated_at:u.updated_at};})
+    .sort((a,b)=>a.code.localeCompare(b.code));
+  const broken=['pending','confirmed','issued'].includes(r.status)?units.filter(u=>!u.ok):[];
+  const ack=r.unit_issue_ack_at?new Date(r.unit_issue_ack_at).getTime():0;
+  const acked=broken.length>0&&ack>0&&broken.every(u=>new Date(u.updated_at).getTime()<=ack);
+  return {units:units.map(({updated_at,...u})=>u),unit_issue:broken.length?{codes:broken.map(u=>u.code),acked}:null};
 }

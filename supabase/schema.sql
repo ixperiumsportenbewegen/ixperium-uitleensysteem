@@ -180,11 +180,7 @@ begin
     if old_id is not null and old_id <> item->>'product_id' then
       raise exception 'Exemplaar % mag niet naar ander product', item->>'code';
     end if;
-    if item->>'source_status' <> 'inzetbaar' and exists (
-      select 1 from public.unit_allocations a join public.inventory_units u on u.id=a.unit_id
-      where u.code=item->>'code' and a.active) then
-      raise exception 'Exemplaar % heeft een actieve boeking', item->>'code';
-    end if;
+    -- Een exemplaar met reserveringen mag wel op niet-inzetbaar (bijv. kapot); de werklijst meldt de reserveringen.
     insert into public.inventory_units(code,product_id,asset_number,source_status,checked_on,note)
       values(item->>'code',item->>'product_id',item->>'asset_number',item->>'source_status',
              nullif(item->>'checked_on','')::date,item->>'note')

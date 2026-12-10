@@ -107,3 +107,4 @@
 .inv-add{background:#fff;border:1px solid var(--purple);border-radius:.9rem;padding:1rem;margin:1rem 0}.inv-add h3{margin:0 0 .8rem;font-size:1rem}
 @media(max-width:800px){.inv-form{grid-template-columns:1fr 1fr}.inv-table .hide-sm{display:none}.inv-head{display:block}.inv-head button{margin-top:.8rem}}
 .inv-table td.note{max-width:220px}.inv-head .primary-button{white-space:nowrap;flex:none}.inv-group{overflow-x:auto}.inv-table td.code small{font-weight:400}
+.unit-chip.broken{background:#ffe5dc;color:#9b3922;border-color:#e7a38f}.kind-issue{border-color:#e7a38f;background:#fffaf8}

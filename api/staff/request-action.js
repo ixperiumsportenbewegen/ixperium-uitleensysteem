@@ -1,5 +1,5 @@
 import {handle,json,body,requireStaff,db,rpc,sendEmail,fail,dutchDate} from '../../lib/index.js';
-const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail'];
+const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail','reassign','ack_unit_issue'];
 const UNIT_ACTIONS={unit_update:'update',unit_add:'add',unit_delete:'delete'};
 const SIGNATURE='\n\nGroet,\niXperium Sport en Bewegen';
 
@@ -47,6 +47,22 @@ export default handle(async(req,res)=>{
     try { await sendEmail(request.borrower_email,subject,text); }
     catch(error){ fail(502,'De mail kon niet worden verstuurd. Hij staat onder Mislukte e-mails.'); }
     return json(res,200,{mailed:true});
+  }
+
+  // Exemplaar niet inzetbaar: zelfde reservering, ander exemplaar kiezen (lener merkt er niets van).
+  if(input.action==='reassign'){
+    const full=await db('loan_requests',{query:`select=id,pickup_at,return_at,status&id=eq.${request.id}`});
+    const items=await db('loan_request_items',{query:`select=product_id,quantity&request_id=eq.${request.id}`});
+    if(items.length!==1 || full[0].status==='issued') fail(409,'Kies hier via Wijzigen zelf een oplossing.');
+    let result;
+    try { result=await rpc('staff_modify_request',{p_request_id:request.id,p_product:items[0].product_id,p_quantity:items[0].quantity,p_start:full[0].pickup_at,p_end:full[0].return_at,p_staff:staff}); }
+    catch(error){ fail(409,'Er is in deze periode geen ander inzetbaar exemplaar vrij. Wijzig het moment of laat het staan.'); }
+    return json(res,200,{units_changed:result.units_changed});
+  }
+  // Exemplaar niet inzetbaar: bewust laten staan (bijv. omdat het op tijd gerepareerd wordt).
+  if(input.action==='ack_unit_issue'){
+    await db('loan_requests',{method:'PATCH',query:`id=eq.${request.id}`,body:{unit_issue_ack_at:new Date().toISOString(),unit_issue_ack_by:staff}});
+    return json(res,200,{ok:true});
   }
 
   // Wijzigen van product, aantal en/of ophaal- en inlevermoment.

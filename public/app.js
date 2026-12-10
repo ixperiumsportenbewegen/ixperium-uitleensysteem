@@ -328,7 +328,7 @@
   }
   function staffCard(req, kind) {
     var id = esc(req.id);
-    var units = req.units.length ? '<div class="unit-chips">' + req.units.map(function (u) { return '<span class="unit-chip">' + esc(u.code) + '</span>'; }).join("") + '</div>' : "";
+    var units = req.units.length ? '<div class="unit-chips">' + req.units.map(function (u) { return '<span class="unit-chip' + (u.ok === false ? " broken" : "") + '"' + (u.ok === false ? ' title="Niet inzetbaar"' : "") + '>' + esc(u.code) + (u.ok === false ? " · " + esc(STATUS_LABEL[u.status] || u.status || "niet inzetbaar") : "") + '</span>'; }).join("") + '</div>' : "";
     var items = req.items.map(function (item) { return item.quantity + "× " + esc(item.name); }).join(" · ");
     var when = kind === "issued" || kind === "late" ? '<strong class="when ' + (kind === "late" ? "late" : "") + '">Inleveren: ' + esc(dayWord(req.end)) + '</strong>' : '<strong class="when">Ophalen: ' + esc(dayWord(req.start)) + '</strong>';
     var meta = [];
@@ -343,7 +343,9 @@
     if (kind === "ready") actions = btn("issue", "✓ Meegegeven", true) + btn("unprepare", "Toch niet klaar") + btn("reject", "Annuleren") + note;
     if (kind === "issued" || kind === "late") actions = btn("return", "✓ Ingeleverd", true) + note;
     if (kind === "pending") actions = btn("approve", "Goedkeuren", true) + btn("reject", "Afwijzen") + note;
+    if (kind === "issue") actions = btn("reassign", "Ander exemplaar kiezen", true) + btn("ack_unit_issue", "Laten staan") + btn("reject", "Annuleren") + note;
     if (actions) actions = actions.replace("<input", btn("edit", "Wijzigen") + "<input");
+    if (req.unit_issue && req.unit_issue.acked) meta.push("Niet-inzetbaar exemplaar bewust laten staan" + (req.unit_issue_ack_by ? " door " + esc(req.unit_issue_ack_by) : ""));
     if (req.modified_at) meta.push("Gewijzigd " + esc(dayWord(req.modified_at)) + (req.modified_by ? " door " + esc(req.modified_by) : ""));
     var editing = editingId === req.id || !!(mailDraft && mailDraft.id === req.id);
     if (editingId === req.id) actions = editForm(req);
@@ -410,6 +412,9 @@
     var byStart = function (a, b) { return new Date(a.start) - new Date(b.start); };
     var byEnd = function (a, b) { return new Date(a.end) - new Date(b.end); };
     var late = requests.filter(function (r) { return r.overdue; }).sort(byEnd);
+    var hasIssue = function (r) { return r.unit_issue && !r.unit_issue.acked && (r.status === "confirmed" || r.status === "pending"); };
+    var issues = requests.filter(hasIssue).sort(byStart);
+    requests = requests.filter(function (r) { return !hasIssue(r); });
     var prepare = requests.filter(function (r) { return r.status === "confirmed" && !r.prepared; }).sort(byStart);
     var ready = requests.filter(function (r) { return r.status === "confirmed" && r.prepared; }).sort(byStart);
     var issued = requests.filter(function (r) { return r.status === "issued" && !r.overdue; }).sort(byEnd);
@@ -419,8 +424,9 @@
     var pickupsToday = requests.filter(function (r) { return r.status === "confirmed" && amsParts(r.start).day === today; }).length;
     var returnsToday = requests.filter(function (r) { return r.status === "issued" && amsParts(r.end).day === today; }).length;
     var stat = function (n, label, jump, warn) { return '<button type="button" class="stat ' + (warn && n ? "warn" : "") + '" data-jump="' + jump + '"><strong>' + n + '</strong><span>' + label + '</span></button>'; };
-    el("staff-stats").innerHTML = stat(prepare.length, "Klaarleggen" + (urgent ? " (" + urgent + " snel)" : ""), "work-prepare", urgent) + stat(pickupsToday, "Vandaag ophalen", "work-ready") + stat(returnsToday, "Vandaag inleveren", "work-issued") + stat(late.length, "Te laat", "work-late", true);
+    el("staff-stats").innerHTML = stat(prepare.length, "Klaarleggen" + (urgent ? " (" + urgent + " snel)" : ""), "work-prepare", urgent) + stat(pickupsToday, "Vandaag ophalen", "work-ready") + stat(returnsToday, "Vandaag inleveren", "work-issued") + (issues.length ? stat(issues.length, "Exemplaar niet inzetbaar", "work-issue", true) : stat(late.length, "Te laat", "work-late", true));
     var html = "";
+    if (issues.length) html += staffSection("work-issue", "Exemplaar niet inzetbaar", "Een gereserveerd exemplaar staat niet meer op inzetbaar (bijv. kapot). Kies een ander exemplaar, wijzig de reservering of laat het bewust staan als het op tijd hersteld is.", issues, "issue", "");
     if (late.length) html += staffSection("work-late", "Te laat", "Neem contact op met de lener. Klik op Ingeleverd zodra de spullen terug zijn.", late, "late", "");
     if (pending.length) html += staffSection("work-pending", "Te beoordelen", "Aanvragen van vóór de nieuwe werkwijze.", pending, "pending", "");
     html += staffSection("work-prepare", "Klaarleggen", "Pak de genoemde exemplaren, controleer of alles compleet en opgeladen is en klik op Klaargelegd. De lener krijgt dan een mail.", prepare, "prepare", "Niets klaar te leggen.");
@@ -429,7 +435,7 @@
     html += '<details class="work-section done-section"><summary>Afgerond (laatste ' + done.length + ')</summary>' + (done.length ? done.map(function (req) { return staffCard(req, "done"); }).join("") : '<p class="quiet">Nog niets afgerond.</p>') + '</details>';
     el("staff-requests").innerHTML = html;
     el("staff-updated").textContent = "Bijgewerkt om " + new Date().toLocaleTimeString("nl-NL", {hour: "2-digit", minute: "2-digit"}) + (data.staff ? " · ingelogd als " + data.staff : "");
-    var todo = prepare.length + late.length + pending.length;
+    var todo = prepare.length + late.length + pending.length + issues.length;
     document.title = (todo ? "(" + todo + ") " : "") + "Beheer · iXperium uitleen";
   }
   async function staffAction(id, action, button) {
@@ -437,12 +443,15 @@
     var noteInput = document.querySelector('[data-note-for="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
     var note = noteInput ? noteInput.value.trim() : "";
     if (action === "reject" && !window.confirm("Reservering " + id + " annuleren? De lener krijgt hiervan een mail" + (note ? " met de reden." : ".") )) return;
+    if (action === "ack_unit_issue" && !window.confirm("Reservering " + id + " laten staan met het niet-inzetbare exemplaar? Doe dit alleen als het op tijd hersteld is.")) return;
     if (action === "return" && !window.confirm("Bevestig dat " + id + " compleet is ingeleverd.")) return;
     staffBusy = true;
     if (button) button.disabled = true;
     try {
       var result = await post("/api/staff/request-action", {id: id, action: action, note: note});
       var labels = {approve: "Goedgekeurd", prepare: "Klaargelegd", unprepare: "Teruggezet naar klaarleggen", issue: "Meegegeven", "return": "Ingeleverd", reject: "Geannuleerd"};
+      if (action === "reassign") { staffToast(id + ": ander exemplaar gekozen. De reservering staat weer bij Klaarleggen."); return; }
+      if (action === "ack_unit_issue") { staffToast(id + ": laten staan. Zorg dat het exemplaar op tijd weer inzetbaar is."); return; }
       staffToast(labels[action] + ": " + id + (result.mailed ? ". De lener heeft een mail gekregen." : (action === "unprepare" ? "." : ". Let op: de mail aan de lener is niet verstuurd.")), !result.mailed && action !== "unprepare");
     } catch (error) { staffToast(error.message, true); }
     finally { staffBusy = false; await refreshStaff(false); }
