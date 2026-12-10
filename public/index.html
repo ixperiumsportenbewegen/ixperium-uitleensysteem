@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#2d1240">
   <title>iXperium uitleenproef</title>
   <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
-  <link rel="stylesheet" href="/styles.css?v=13">
-  <script defer src="/app.js?v=16"></script>
+  <link rel="stylesheet" href="/styles.css?v=14">
+  <script defer src="/app.js?v=17"></script>
 </head>
 <body>
   <div class="demo-ribbon">GESLOTEN ONLINE PROEF · Alleen Meta Quest 3 is aan te vragen</div>
@@ -82,14 +82,22 @@
 
     <section id="staff-view" class="view hidden narrow-view">
       <span class="eyebrow">Beheer</span><h1>Voor medewerkers</h1>
-      <p class="view-intro">Werklijst voor de balie: klaarleggen, meegeven en innemen. Een inlogcode wordt per e-mail verstuurd.</p>
-      <div id="staff-login" class="panel">
-        <label>E-mailadres <input id="staff-email" type="email" value="ixperium.sportenbewegen@han.nl"></label>
-        <button type="button" id="code-button" class="secondary-button">Stuur inlogcode</button>
-        <label>Code uit e-mail <input id="staff-code" inputmode="numeric" autocomplete="one-time-code" placeholder="6 cijfers"></label>
-        <button type="button" id="login-button" class="primary-button">Inloggen</button>
+      <p class="view-intro">Werklijst voor de balie: klaarleggen, meegeven en innemen.</p>
+      <form id="staff-login" class="panel login-panel">
+        <label>E-mailadres <input id="staff-email" type="email" autocomplete="username" value="ixperium.sportenbewegen@han.nl"></label>
+        <label>Wachtwoord <input id="staff-password" type="password" autocomplete="current-password"></label>
+        <button type="submit" id="login-button" class="primary-button">Inloggen</button>
+        <button type="button" id="forgot-button" class="link-button">Wachtwoord vergeten of eerste keer?</button>
         <p id="login-feedback" class="feedback" role="status"></p>
-      </div>
+      </form>
+      <form id="staff-reset" class="panel login-panel hidden">
+        <h2>Nieuw wachtwoord instellen</h2>
+        <p class="quiet">Minstens 10 tekens. Een zin van een paar woorden werkt prima.</p>
+        <label>Nieuw wachtwoord <input id="reset-password" type="password" autocomplete="new-password" minlength="10"></label>
+        <label>Herhaal wachtwoord <input id="reset-password2" type="password" autocomplete="new-password" minlength="10"></label>
+        <button type="submit" class="primary-button">Wachtwoord opslaan</button>
+        <p id="reset-feedback" class="feedback" role="status"></p>
+      </form>
       <div id="staff-dashboard" class="hidden">
         <div class="dashboard-tabs"><button type="button" id="requests-tab" class="tab active">Werklijst</button><button type="button" id="inventory-tab" class="tab">Voorraad</button></div>
         <div id="requests-panel"><div class="work-toolbar"><span id="staff-updated" class="quiet"></span><button type="button" id="staff-refresh" class="secondary-button">Vernieuwen ↻</button></div><div id="staff-stats" class="staff-stats"></div><div id="staff-requests" class="request-list"></div></div>

@@ -283,6 +283,7 @@
     catch (error) { showFeedback("status-feedback", error.message, true); }
   }
 
+  var resetToken = "";
   async function loadStaff() {
     try {
       var data = await api("/api/staff/requests");
@@ -294,7 +295,7 @@
       await loadInventory();
     } catch (error) {
       staffReady = false;
-      el("staff-login").classList.remove("hidden");
+      if (!resetToken) el("staff-login").classList.remove("hidden");
       el("staff-dashboard").classList.add("hidden");
     }
   }
@@ -659,13 +660,28 @@
     });
     el("request-form").addEventListener("submit", submitRequest);
     el("status-content").addEventListener("click", function (event) { var b = event.target.closest("[data-status-action]"); if (b) statusAction(b.dataset.statusAction); });
-    el("code-button").addEventListener("click", async function () {
+    el("staff-login").addEventListener("submit", async function (event) {
+      event.preventDefault();
+      showFeedback("login-feedback", "");
+      try { await post("/api/staff/login", {email: el("staff-email").value, password: el("staff-password").value}); el("staff-password").value = ""; await loadStaff(); }
+      catch (error) { showFeedback("login-feedback", error.message, true); }
+    });
+    el("forgot-button").addEventListener("click", async function () {
+      if (!el("staff-email").value) { showFeedback("login-feedback", "Vul eerst je e-mailadres in.", true); return; }
       try { var data = await post("/api/staff/code", {email: el("staff-email").value}); showFeedback("login-feedback", data.message); }
       catch (error) { showFeedback("login-feedback", error.message, true); }
     });
-    el("login-button").addEventListener("click", async function () {
-      try { await post("/api/staff/login", {email: el("staff-email").value, code: el("staff-code").value}); await loadStaff(); }
-      catch (error) { showFeedback("login-feedback", error.message, true); }
+    el("staff-reset").addEventListener("submit", async function (event) {
+      event.preventDefault();
+      var first = el("reset-password").value, second = el("reset-password2").value;
+      if (first !== second) { showFeedback("reset-feedback", "De twee wachtwoorden zijn niet gelijk.", true); return; }
+      try {
+        await post("/api/staff/login", {reset_token: resetToken, password: first});
+        resetToken = "";
+        window.history.replaceState({}, "", "/beheer");
+        el("staff-reset").classList.add("hidden");
+        await loadStaff();
+      } catch (error) { showFeedback("reset-feedback", error.message, true); }
     });
     el("staff-requests").addEventListener("click", function (event) { var b = event.target.closest("[data-staff-action]"); if (b) staffAction(b.dataset.id, b.dataset.staffAction, b); });
     el("staff-requests").addEventListener("submit", function (event) {
@@ -708,7 +724,17 @@
       try { var result = await post("/api/verify", {token: params.get("verify")}); statusToken = new URL(result.status_url).searchParams.get("request"); window.history.replaceState({}, "", "/?request=" + encodeURIComponent(statusToken)); await showStatus(); window.alert(result.message); }
       catch (error) { window.alert(error.message); showView("catalog"); }
     } else if (params.has("request")) { statusToken = params.get("request"); await showStatus(); }
-    else if (window.location.pathname === "/beheer") showView("staff");
+    else if (window.location.pathname === "/beheer") {
+      var herstel = window.location.hash.match(/herstel=([A-Za-z0-9_-]+)/);
+      if (herstel) {
+        resetToken = herstel[1];
+        window.history.replaceState({}, "", "/beheer");
+        showView("staff");
+        el("staff-login").classList.add("hidden");
+        el("staff-reset").classList.remove("hidden");
+        el("reset-password").focus();
+      } else showView("staff");
+    }
   }
   document.addEventListener("DOMContentLoaded", start);
 })();

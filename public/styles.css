@@ -108,3 +108,10 @@
 @media(max-width:800px){.inv-form{grid-template-columns:1fr 1fr}.inv-table .hide-sm{display:none}.inv-head{display:block}.inv-head button{margin-top:.8rem}}
 .inv-table td.note{max-width:220px}.inv-head .primary-button{white-space:nowrap;flex:none}.inv-group{overflow-x:auto}.inv-table td.code small{font-weight:400}
 .unit-chip.broken{background:#ffe5dc;color:#9b3922;border-color:#e7a38f}.kind-issue{border-color:#e7a38f;background:#fffaf8}
+
+/* Inloggen beheer */
+.login-panel { display: grid; gap: .8rem; max-width: 26rem; }
+.login-panel h2 { margin: 0; font-size: 1.15rem; }
+.login-panel .quiet { margin: 0; }
+.link-button { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; justify-self: start; font: inherit; font-size: .92rem; opacity: .85; }
+.link-button:hover { opacity: 1; }
