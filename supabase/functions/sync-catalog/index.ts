@@ -1,7 +1,7 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { driveToken, exportXlsx, fileBytes, fileMetadata, imageFiles, sourceHash, GOOGLE_SHEET, type DriveFile } from './drive.ts';
 import { parseWorkbook } from './parse.ts';
-import { writeUnit, type UnitOp } from './sheets.ts';
+import { restoreMissing, writeUnit, type UnitOp } from './sheets.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -123,6 +123,17 @@ Deno.serve(async request => {
   if (request.headers.get('x-unit-change') === '1') return unitChange(request);
   if (!(await authorized(request.headers.get('x-sync-secret') || '')))
     return response({ error: 'Geen toegang.' }, 401);
+  const action = (await request.json().catch(() => ({})))?.action;
+  if (action === 'restore_missing') {
+    // Eenmalig op verzoek: ontbrekende exemplaren als afgevoerd terugzetten in de spreadsheet.
+    try {
+      const token = await driveToken(serviceAccount, true);
+      const units = await database('inventory_units?select=code,product_id,asset_number,checked_on,note&order=code.asc');
+      return response({ state: 'restored', codes: await restoreMissing(workbookId, token, units) });
+    } catch (error) {
+      return response({ state: 'error', error: error instanceof Error ? error.message : String(error) }, 502);
+    }
+  }
   let metadata: DriveFile | undefined;
   try {
     const token = await driveToken(serviceAccount);

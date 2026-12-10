@@ -49,3 +49,19 @@ export async function writeUnit(fileId: string, token: string, op: UnitOp, resul
     ]],
   });
 }
+
+// Zet exemplaren die wel in het systeem maar niet in de spreadsheet staan terug, met status afgevoerd.
+export async function restoreMissing(fileId: string, token: string, units: Record<string, any>[]): Promise<string[]> {
+  const id = encodeURIComponent(fileId);
+  const data = await sheets(`${id}/values/${encodeURIComponent(`'${SHEET}'!A${FIRST_ROW}:F`)}?valueRenderOption=FORMATTED_VALUE`, token);
+  const rows: string[][] = data?.values || [];
+  const present = new Set(rows.map(r => String(r[0] || '').trim().toLowerCase()).filter(Boolean));
+  const missing = units.filter(u => !present.has(String(u.code).trim().toLowerCase()));
+  if (!missing.length) return [];
+  const start = FIRST_ROW + rows.length;
+  const target = encodeURIComponent(`'${SHEET}'!A${start}:F${start + missing.length - 1}`);
+  await sheets(`${id}/values/${target}?valueInputOption=USER_ENTERED`, token, 'PUT', {
+    values: missing.map(u => [u.code, u.product_id, u.asset_number || '', 'afgevoerd', u.checked_on || '', u.note || '']),
+  });
+  return missing.map(u => u.code);
+}
