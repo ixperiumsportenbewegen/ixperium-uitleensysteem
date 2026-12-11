@@ -1,5 +1,5 @@
 import {handle,json,staffAccount,fail,db,isOverdue,needsTablet,closureList,closureAt,amsterdamTime} from '../../lib/index.js';
-const FIELDS='purpose,closure_ack_at,closure_ack_by,created_by,unit_issue_ack_at,unit_issue_ack_by,modified_at,modified_by,id,code,borrower_name,borrower_email,pickup_at,return_at,status,created_at,prepared_at,prepared_by,issued_at,issued_by,returned_at,returned_by,return_note,staff_note';
+const FIELDS='kind,purpose,closure_ack_at,closure_ack_by,created_by,unit_issue_ack_at,unit_issue_ack_by,modified_at,modified_by,id,code,borrower_name,borrower_email,pickup_at,return_at,status,created_at,prepared_at,prepared_by,issued_at,issued_by,returned_at,returned_by,return_note,staff_note';
 export default handle(async(req,res)=>{
   const me=await staffAccount(req), email=me.email;
   const adminView=['inventory','report','accounts'].includes(req.query.view);
@@ -49,7 +49,7 @@ export default handle(async(req,res)=>{
   const unitMap=new Map(units.map(u=>[u.id,u]));
   const closures=await closureList();
   json(res,200,{staff:email,me,now:new Date().toISOString(),products,closures:closures.map(c=>({id:c.id,start:c.starts_at,end:c.ends_at,reason:c.reason})),requests:rows.map(r=>({
-    id:r.code,name:r.borrower_name,email:r.borrower_email,start:r.pickup_at,end:r.return_at,status:r.status,created_at:r.created_at,
+    id:r.code,kind:r.kind||'loan',name:r.borrower_name,email:r.borrower_email,start:r.pickup_at,end:r.return_at,status:r.status,created_at:r.created_at,
     prepared:!!r.prepared_at,prepared_at:r.prepared_at,prepared_by:r.prepared_by,issued_at:r.issued_at,issued_by:r.issued_by,
     returned_at:r.returned_at,returned_by:r.returned_by,return_note:r.return_note,staff_note:r.staff_note,overdue:isOverdue(r),
     items:items.filter(i=>i.request_id===r.id).map(i=>({product_id:i.product_id,name:names.get(i.product_id)||i.product_id,quantity:i.quantity,tablet:needsTablet(modes.get(i.product_id),i.optional_tablet),optional:!!i.optional_tablet,units:i.unit_codes||[]})),modified_at:r.modified_at,modified_by:r.modified_by,created_by:r.created_by,purpose:r.purpose,
@@ -94,7 +94,7 @@ async function report(fromDay,toDay){
   if(!ok(fromDay)||!ok(toDay)||toDay<fromDay) return {error:'Kies een geldige periode.'};
   const next=new Date(Date.parse(`${toDay}T12:00:00Z`)+86400000).toISOString().slice(0,10);
   const from=amsterdamTime(fromDay,0), to=amsterdamTime(next,0);
-  const f='id,code,borrower_name,borrower_email,pickup_at,return_at,issued_at,returned_at,return_note,status,created_by,purpose,created_at';
+  const f='id,kind,code,borrower_name,borrower_email,pickup_at,return_at,issued_at,returned_at,return_note,status,created_by,purpose,created_at';
   const loans=await db('loan_requests',{query:`select=${f}&status=eq.returned&pickup_at=gte.${from}&pickup_at=lt.${to}&order=pickup_at.asc&limit=5000`});
   const lost=await db('loan_requests',{query:`select=status&status=in.(cancelled,rejected,unavailable)&created_at=gte.${from}&created_at=lt.${to}&limit=5000`});
   const ids=loans.map(r=>r.id);
@@ -127,7 +127,7 @@ async function report(fromDay,toDay){
     if(tabletUnits.length) tablets++;
     if(r.created_by) byStaff++;
     const email=(r.borrower_email||'').toLowerCase();
-    borrowers.set(email,(borrowers.get(email)||0)+1);
+    if(r.kind!=='workshop') borrowers.set(email,(borrowers.get(email)||0)+1);
     const month=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit'}).format(new Date(r.pickup_at));
     perMonth.set(month,(perMonth.get(month)||0)+1);
     const purpose=(r.purpose||'').trim();
@@ -137,7 +137,7 @@ async function report(fromDay,toDay){
       const p=prod.get(i.product_id)||{name:i.product_id,category_name:'Onbekend'};
       const e=perProduct.get(i.product_id)||{id:i.product_id,name:p.name,category:p.category_name||'Onbekend',loans:0,units:0,unit_days:0};
       e.loans++; e.units+=i.quantity; e.unit_days+=i.quantity*d; perProduct.set(i.product_id,e);
-      rows.push({code:r.code,name:r.borrower_name,email:r.borrower_email,type:kind(email),product:p.name,category:p.category_name||'',
+      rows.push({code:r.code,name:r.borrower_name,email:r.borrower_email,type:r.kind==='workshop'?'workshop':kind(email),product:p.name,category:p.category_name||'',
         quantity:i.quantity,units:myUnits.filter(u=>u.product_id===i.product_id).map(u=>u.code).join(' '),tablet:tabletUnits.map(u=>u.code).join(' '),
         picked_up:start,returned:r.returned_at,planned_return:r.return_at,days:d,on_time:!isLate,days_late:isLate?Math.round(lateBy*10)/10:0,
         note:r.return_note||'',placed_by:r.created_by||'lener zelf',purpose});

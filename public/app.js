@@ -512,7 +512,7 @@
     if (editingId === req.id) actions = editForm(req);
     if (mailDraft && mailDraft.id === req.id) actions = mailPanel();
     var badge = req.overdue ? "Te laat" : (req.status === "confirmed" && req.prepared ? "Ligt klaar" : statusName(req.status));
-    return '<article class="request-card kind-' + kind + '"><div class="card-top"><span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span>' + when + '</div><h3>' + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a><br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
+    return '<article class="request-card kind-' + kind + '"><div class="card-top"><span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span>' + when + '</div><h3>' + (req.kind === "workshop" ? '<span class="workshop-tag">Workshop</span> ' : "") + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + (req.kind === "workshop" ? "" : ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a>') + '<br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
   }
   function productMode(id) {
     var p = ((staffData && staffData.products) || []).find(function (x) { return x.id === id; });
@@ -613,20 +613,25 @@
       '<div class="edit-buttons"><button type="submit" class="primary-button">Mail versturen</button><button type="button" class="secondary-button" data-mail-skip>Geen mail sturen</button></div></form>';
   }
   // Beheer plaatst zelf een reservering voor een lener (live of per mail gevraagd).
-  function newBookingForm() {
+  function newBookingForm(workshop) {
     var products = staffProducts();
     var day = nextWorkday(todayKey());
     var first = products[0] || {};
-    return '<form id="new-booking-form" class="edit-form new-booking"><h3>Reservering plaatsen voor een lener</h3><p class="quiet">De lener hoeft niets te bevestigen. De reservering komt direct bij Klaarleggen en werkt verder hetzelfde als een eigen aanvraag. Je kunt meerdere producten in één reservering zetten.</p>' +
-      '<label>Naam lener <input name="name" required maxlength="120" autocomplete="off"></label>' +
-      '<label>HAN-e-mailadres <input name="email" type="email" required placeholder="naam@han.nl of @student.han.nl" autocomplete="off"></label>' +
-      '<label class="span-2">Opleiding of doel <small>(optioneel)</small><input name="purpose" maxlength="200" placeholder="Bijv. ALO jaar 2, minor, open dag" autocomplete="off"></label>' +
+    return '<form id="new-booking-form" class="edit-form new-booking" data-kind="' + (workshop ? "workshop" : "loan") + '">' +
+      (workshop
+        ? '<h3>Workshop inplannen</h3><p class="quiet">Zet het materiaal voor een eigen workshop vast. De workshop komt in de werklijst te staan zoals een reservering: klaarleggen, meegeven en inleveren. Er gaan geen mails uit.</p>' +
+          '<label class="span-2">Naam workshop <input name="name" required maxlength="120" placeholder="Bijv. Workshop VR in de gymles" autocomplete="off"></label>' +
+          '<label class="span-2">Doelgroep of opleiding <small>(optioneel)</small><input name="purpose" maxlength="200" placeholder="Bijv. ALO jaar 1, docenten basisonderwijs" autocomplete="off"></label>'
+        : '<h3>Reservering plaatsen voor een lener</h3><p class="quiet">De lener hoeft niets te bevestigen. De reservering komt direct bij Klaarleggen en werkt verder hetzelfde als een eigen aanvraag. Je kunt meerdere producten in één reservering zetten.</p>' +
+          '<label>Naam lener <input name="name" required maxlength="120" autocomplete="off"></label>' +
+          '<label>HAN-e-mailadres <input name="email" type="email" required placeholder="naam@han.nl of @student.han.nl" autocomplete="off"></label>' +
+          '<label class="span-2">Opleiding of doel <small>(optioneel)</small><input name="purpose" maxlength="200" placeholder="Bijv. ALO jaar 2, minor, open dag" autocomplete="off"></label>') +
       '<label>Ophalen <input name="start" type="datetime-local" value="' + esc(day) + 'T10:00"></label>' +
       '<label>Inleveren <input name="end" type="datetime-local" value="' + esc(nextWorkday(day)) + 'T10:00"></label>' +
-      '<p class="quiet span-2 line-note">Is het materiaal al mee? Kies dan het ophaalmoment in het verleden. De reservering wordt dan direct vastgelegd als meegegeven.</p>' +
+      '<p class="quiet span-2 line-note">Is het materiaal al mee? Kies dan het ophaalmoment in het verleden. Het wordt dan direct vastgelegd als meegegeven.</p>' +
       '<div class="line-editor span-2" data-lines>' + linesHtml([{product_id: first.id, quantity: 1, tablet: first.tablet_mode === "optional", units: []}], {busy: newBusy, own: []}) + '</div>' +
-      '<label class="tablet-edit span-2"><input name="mail" type="checkbox" checked> Bevestigingsmail met persoonlijke link naar de lener sturen</label>' +
-      '<div class="edit-buttons"><button type="submit" class="primary-button">Reservering plaatsen</button><button type="button" class="secondary-button" data-new-cancel>Annuleren</button></div></form>';
+      (workshop ? "" : '<label class="tablet-edit span-2"><input name="mail" type="checkbox" checked> Bevestigingsmail met persoonlijke link naar de lener sturen</label>') +
+      '<div class="edit-buttons"><button type="submit" class="primary-button">' + (workshop ? "Workshop inplannen" : "Reservering plaatsen") + '</button><button type="button" class="secondary-button" data-new-cancel>Annuleren</button></div></form>';
   }
   // Bezette exemplaren in de gekozen periode (voor de exemplaarkeuze); bezet = uitgegrijsd.
   var newBusy = {};
@@ -642,10 +647,11 @@
     var box = form.querySelector("[data-lines]");
     box.innerHTML = linesHtml(readLines(box), {busy: newBusy, own: []});
   }
-  function openNewBooking() {
-    var box = el("staff-new");
-    if (!box.classList.contains("hidden")) { box.classList.add("hidden"); box.innerHTML = ""; return; }
-    box.innerHTML = newBookingForm();
+  function openNewBooking(workshop) {
+    var box = el("staff-new"), kind = workshop ? "workshop" : "loan";
+    if (!box.classList.contains("hidden")) { var same = box.dataset.kind === kind; box.classList.add("hidden"); box.innerHTML = ""; if (same) return; }
+    box.dataset.kind = kind;
+    box.innerHTML = newBookingForm(workshop);
     box.classList.remove("hidden");
     var form = el("new-booking-form");
     form.elements.start.addEventListener("change", function () { loadNewBusy(form); });
@@ -663,11 +669,12 @@
     button.disabled = true;
     try {
       var items = lineItems(form.querySelector("[data-lines]"));
-      var result = await post("/api/staff/request-action", {action: "create", name: form.elements.name.value, email: form.elements.email.value,
+      var workshop = form.dataset.kind === "workshop";
+      var result = await post("/api/staff/request-action", {action: "create", kind: workshop ? "workshop" : "loan", name: form.elements.name.value, email: workshop ? "" : form.elements.email.value,
         items: items,
-        start: new Date(start).toISOString(), end: new Date(end).toISOString(), mail: form.elements.mail.checked, purpose: form.elements.purpose.value});
+        start: new Date(start).toISOString(), end: new Date(end).toISOString(), mail: workshop ? false : form.elements.mail.checked, purpose: form.elements.purpose.value});
       el("staff-new").classList.add("hidden"); el("staff-new").innerHTML = "";
-      staffToast("Reservering " + result.id + (result.status === "issued" ? " vastgelegd als meegegeven" : " geplaatst") + " (" + result.what + ")." + (result.mailed ? " De lener heeft een bevestigingsmail gekregen." : ""));
+      staffToast((result.kind === "workshop" ? "Workshop " : "Reservering ") + result.id + (result.status === "issued" ? " vastgelegd als meegegeven" : (result.kind === "workshop" ? " ingepland" : " geplaatst")) + " (" + result.what + ")." + (result.mailed ? " De lener heeft een bevestigingsmail gekregen." : ""));
       staffData = await api("/api/staff/requests");
       rerenderStaff();
     } catch (error) { staffToast(error.message, true); button.disabled = false; }
@@ -867,7 +874,8 @@
       if (!req || req.status !== "issued") payload.items = lineItems(form.querySelector("[data-lines]"));
       var result = await post("/api/staff/request-action", payload);
       editingId = "";
-      mailDraft = {id: id, subject: result.draft.subject, body: result.draft.body};
+      mailDraft = result.draft ? {id: id, subject: result.draft.subject, body: result.draft.body} : null;
+      if (!result.draft) staffToast("Wijziging opgeslagen.");
       if (result.units_changed && req && req.status === "confirmed") staffToast("Opgeslagen. Er zijn andere exemplaren gekozen, dus de reservering staat weer bij Klaarleggen.");
       staffData = await api("/api/staff/requests");
       rerenderStaff();
@@ -1213,7 +1221,8 @@
     });
     el("staff-stats").addEventListener("click", function (event) { var b = event.target.closest("[data-jump]"); if (b && el(b.dataset.jump)) el(b.dataset.jump).scrollIntoView({behavior: "smooth", block: "start"}); });
     el("staff-refresh").addEventListener("click", function () { refreshStaff(true); });
-    el("staff-new-button").addEventListener("click", openNewBooking);
+    el("staff-new-button").addEventListener("click", function () { openNewBooking(false); });
+    el("staff-workshop-button").addEventListener("click", function () { openNewBooking(true); });
     document.addEventListener("visibilitychange", function () { if (!document.hidden && staffReady) refreshStaff(false); });
     el("requests-tab").addEventListener("click", function () { showTab("requests"); });
     el("closures-tab").addEventListener("click", function () { showTab("closures"); renderClosures(); });

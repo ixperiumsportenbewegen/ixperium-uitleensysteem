@@ -15,7 +15,7 @@ export default handle(async(req,res)=>{
   const secret=process.env.CRON_SECRET;
   if(!secret || req.headers.authorization!==`Bearer ${secret}`) fail(401,'Niet toegestaan.');
   const now=new Date(), today=amsterdamParts(now).day, horizon=nextWorkdayEnd(now);
-  const rows=await db('loan_requests',{query:'select=id,code,borrower_name,borrower_email,pickup_at,return_at,status,prepared_at,pickup_reminder_at,return_reminder_at,overdue_notified_at&status=in.(confirmed,issued)&order=pickup_at.asc&limit=500'});
+  const rows=await db('loan_requests',{query:'select=id,code,borrower_name,borrower_email,pickup_at,return_at,status,prepared_at,pickup_reminder_at,return_reminder_at,overdue_notified_at&status=in.(confirmed,issued)&kind=eq.loan&order=pickup_at.asc&limit=500'});
   const dayOf=iso=>amsterdamParts(iso).day;
   const sent={pickup:0,return:0,overdue:0};
   for(const r of rows){

@@ -74,12 +74,13 @@ export default handle(async(req,res)=>{
     return json(res,200,{ok:true});
   }
   if(!ACTIONS.includes(input.action)) fail(400,'Onbekende actie.');
-  const rows=await db('loan_requests',{query:`select=id,code,borrower_name,borrower_email&code=eq.${encodeURIComponent(input.id||'')}&limit=1`});
+  const rows=await db('loan_requests',{query:`select=id,code,borrower_name,borrower_email,kind&code=eq.${encodeURIComponent(input.id||'')}&limit=1`});
   if(!rows.length) fail(404,'Aanvraag niet gevonden.');
-  const request=rows[0];
+  const request=rows[0], workshop=request.kind==='workshop';
 
   // Vrije mail van de beheerder aan de lener van deze reservering (bijv. na een wijziging).
   if(input.action==='mail'){
+    if(workshop) fail(400,'Een workshop heeft geen lener om te mailen.');
     const subject=String(input.subject||'').trim().slice(0,200), text=String(input.body||'').trim().slice(0,5000);
     if(subject.length<3 || text.length<5) fail(400,'Vul een onderwerp en bericht in.');
     try { await sendEmail(request.borrower_email,subject,text); }
@@ -127,7 +128,7 @@ export default handle(async(req,res)=>{
     lines.push(`Inleveren: ${dutchDate(result.new.return_at)}${sameReturn?'':` (was ${dutchDate(result.old.return_at)})`}`);
     const draft={subject:`Je reservering ${result.code} is aangepast`,
       body:`Hoi ${result.name},\n\nWe hebben je reservering bij iXperium Sport en Bewegen aangepast. Dit zijn de nieuwe gegevens:\n\n${lines.join('\n')}\n\nKlopt er iets niet of past dit niet? Laat het ons dan weten.${SIGNATURE}`};
-    return json(res,200,{status:result.status,units_changed:result.units_changed,draft});
+    return json(res,200,{status:result.status,units_changed:result.units_changed,draft:workshop?null:draft});
   }
 
   const note=String(input.note||'').trim().slice(0,1000);
@@ -142,7 +143,7 @@ export default handle(async(req,res)=>{
     reject:[`Reservering geannuleerd: ${r.code}`,`Je aanvraag of reservering is helaas door iXperium geannuleerd.${note?`\n\nReden: ${note}`:''}\n\nHeb je vragen? Beantwoord dan deze mail.`]
   }[input.action];
   let mailed=false;
-  if(mail){
+  if(mail && !workshop){
     try { await sendEmail(r.email,mail[0],`Hoi ${r.name},\n\n${mail[1]}${SIGNATURE}`); mailed=true; }
     catch(error){ console.error('Mail na actie mislukt:',r.code,input.action); }
   }
@@ -155,8 +156,12 @@ async function createForBorrower(req,res,staff,input){
   const {start,end}=period(input.start,input.end,{maxDays:null,allowPast:true}), items=itemList(input.items);
   // Ophaalmoment in het verleden: het materiaal is al mee. Dan leggen we het direct vast als meegegeven.
   const alreadyOut=new Date(start).getTime()<Date.now();
-  const name=String(input.name||'').trim(), email=String(input.email||'').trim().toLowerCase();
-  if(name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email)) fail(400,'Vul de naam en het HAN-e-mailadres van de lener in.');
+  // Workshop: geen lener, alleen een naam. Contact is de beheerder die hem inplant; er gaan geen mails uit.
+  const workshop=input.kind==='workshop';
+  const name=String(input.name||'').trim(), email=workshop?staff:String(input.email||'').trim().toLowerCase();
+  if(workshop && (name.length<2 || name.length>120)) fail(400,'Vul de naam van de workshop in.');
+  if(!workshop && (name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email))) fail(400,'Vul de naam en het HAN-e-mailadres van de lener in.');
+  if(workshop) input.mail=false;
   const code='IX-'+crypto.randomBytes(5).toString('hex').toUpperCase();
   const verify=randomToken(), personal=randomToken();
   try { await rpc('pilot_create_request_items',{p_code:code,p_name:name,p_email:email,p_start:start,p_end:end,p_items:items,p_verify_hash:hash(verify),p_verify_expires_at:new Date(Date.now()+3600000).toISOString(),p_max_days:null,p_allow_past:true}); }
@@ -164,7 +169,7 @@ async function createForBorrower(req,res,staff,input){
   let result;
   try { result=await rpc('reserve_verified_request',{p_verify_hash:hash(verify),p_personal_hash:hash(personal)}); }
   catch(error){ fail(409,'De reservering kon niet worden vastgelegd.'); }
-  await db('loan_requests',{method:'PATCH',query:`id=eq.${result.request_id}`,prefer:'return=minimal',body:{created_by:staff,purpose:String(input.purpose||'').trim().slice(0,200)||null}});
+  await db('loan_requests',{method:'PATCH',query:`id=eq.${result.request_id}`,prefer:'return=minimal',body:{created_by:staff,kind:workshop?'workshop':'loan',purpose:String(input.purpose||'').trim().slice(0,200)||null}});
   if(result.status!=='confirmed') fail(409,'Niet beschikbaar: de periode is net door iemand anders gereserveerd.');
   if(alreadyOut){
     await rpc('staff_request_action',{p_request_id:result.request_id,p_action:'issue',p_staff:staff,p_note:''});
@@ -180,7 +185,7 @@ async function createForBorrower(req,res,staff,input){
       mailed=true;
     } catch(error){ console.error('Bevestigingsmail mislukt:',code); }
   }
-  json(res,200,{id:code,status:alreadyOut?'issued':'confirmed',mailed,what:await itemsText(result.request_id,true)});
+  json(res,200,{id:code,kind:workshop?'workshop':'loan',status:alreadyOut?'issued':'confirmed',mailed,what:await itemsText(result.request_id,true)});
 }
 
 // Beheeraccounts: toevoegen (met uitnodigingsmail), rol of naam wijzigen, uitnodiging opnieuw sturen, verwijderen.
