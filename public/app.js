@@ -93,6 +93,7 @@
     if (view === "availability") loadCalendar();
   }
   function productById(id) { return products.find(function (product) { return product.id === id; }); }
+  function tabletName(product) { var n = (product && product.tablet_name) || "iPad"; return n === "iPad" ? "iXperium-iPad" : n; }
   function selectedItems() {
     return Object.keys(selected).map(function (id) {
       return {product_id: id, quantity: selected[id].quantity, tablet: !!selected[id].tablet};
@@ -124,7 +125,7 @@
     weekOffset = 0;
     var description = product.description;
     var education = product.education ? '<details class="education-details"><summary>In het onderwijs</summary><p>' + esc(product.education) + '</p></details>' : "";
-    var tabletNote = product.kind === "software" ? "Bij deze app wordt automatisch een geschikte " + (product.device_name || "apparaat") + " gereserveerd. De licentie moet voor de hele leenperiode geldig zijn." : (product.tablet_mode === "required" ? "Bij dit product hoort verplicht een iXperium-iPad (vanwege de app of licentie). Die reserveren we automatisch mee." : (product.tablet_mode === "optional" ? "We reserveren standaard een iXperium-iPad mee. Gebruik je liever je eigen telefoon of tablet? Dan kun je de iPad bij je aanvraag uitzetten." : ""));
+    var tabletNote = product.kind === "software" ? "Bij deze app wordt automatisch een geschikte " + (product.device_name || "apparaat") + " gereserveerd. De licentie moet voor de hele leenperiode geldig zijn." : (product.tablet_mode === "required" ? "Bij dit product hoort verplicht een " + tabletName(product) + " (vanwege de app of licentie). Die reserveren we automatisch mee." : (product.tablet_mode === "optional" ? "We reserveren standaard een " + tabletName(product) + " mee. Gebruik je liever je eigen telefoon of tablet? Dan kun je de " + tabletName(product) + " bij je aanvraag uitzetten." : ""));
     el("availability-product").innerHTML = '<div class="detail-layout"><div class="detail-image">' + productImage(product) + '</div><div class="detail-copy"><span class="product-category">' + esc(product.category) + '</span><h1>' + esc(product.name) + '</h1><p>' + esc(description) + '</p>' + education + (tabletNote ? '<p class="tablet-note">' + esc(tabletNote) + '</p>' : "") + '</div></div>';
     var bookable = !!product.total;
     el("start-loan").disabled = !bookable;
@@ -149,8 +150,8 @@
       var image = productImage(product);
       var tablet = "";
       if (inCart && product.kind === "software") tablet = '<div class="tablet-row">✓ Geschikte ' + esc(product.device_name || "apparaat") + ' inbegrepen</div>';
-      if (inCart && product.tablet_mode === "required") tablet = '<div class="tablet-row">✓ iXperium-iPad gaat verplicht mee (app of licentie)</div>';
-      if (inCart && product.tablet_mode === "optional") tablet = '<label class="tablet-row"><input type="checkbox" data-optional="' + esc(product.id) + '" ' + (inCart.tablet ? "checked" : "") + '> <span>iXperium-iPad meenemen <small>Zet uit als je je eigen telefoon of tablet gebruikt.</small></span></label>';
+      if (inCart && product.tablet_mode === "required") tablet = '<div class="tablet-row">✓ ' + esc(tabletName(product)) + ' gaat verplicht mee (app of licentie)</div>';
+      if (inCart && product.tablet_mode === "optional") tablet = '<label class="tablet-row"><input type="checkbox" data-optional="' + esc(product.id) + '" ' + (inCart.tablet ? "checked" : "") + '> <span>' + esc(tabletName(product)) + ' meenemen <small>Zet uit als je je eigen telefoon of tablet gebruikt.</small></span></label>';
       return '<article class="product-card ' + (inCart ? "selected" : "") + '"><div class="product-image">' + image + '</div><div class="product-body"><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3><p>' + esc(product.description) + '</p><div class="product-footer"><span class="stock ' + (free < 1 ? "empty" : "") + '">' + (!known ? "Beschikbaarheid nog niet bekend" : (esc(free) + ' vrij van ' + esc(product.total))) + '</span><button type="button" class="small-button ' + (inCart ? "selected" : "") + '" data-select="' + esc(product.id) + '" ' + (!inCart && free < 1 ? "disabled" : "") + '>' + (inCart ? "Gekozen ✓" : "Voeg toe +") + '</button></div>' + (inCart ? '<div class="quantity-row">Aantal <button type="button" data-minus="' + esc(product.id) + '" aria-label="Minder ' + esc(product.name) + '">−</button><strong>' + inCart.quantity + '×</strong><button type="button" data-plus="' + esc(product.id) + '" aria-label="Meer ' + esc(product.name) + '" ' + (inCart.quantity >= free ? "disabled" : "") + '>+</button></div>' : "") + tablet + '</div></article>';
     }).join("");
     renderSummary();
@@ -163,8 +164,8 @@
     }
     el("selection-summary").innerHTML = items.map(function (item) {
       var product = productById(item.product_id);
-      var note = product.kind === "software" ? "Inclusief geschikte " + (product.device_name || "apparaat") : (product.tablet_mode === "required" ? "Inclusief iXperium-iPad (verplicht)" : (product.tablet_mode === "optional" ? (item.tablet ? "Inclusief iXperium-iPad" : "Zonder iPad, eigen apparaat") : ""));
-      var toggle = product.tablet_mode === "optional" ? '<label class="tablet-row summary-tablet"><input type="checkbox" data-optional="' + esc(product.id) + '" ' + (item.tablet ? "checked" : "") + '> <span>iXperium-iPad meenemen <small>Zet uit als je je eigen telefoon of tablet gebruikt.</small></span></label>' : "";
+      var note = product.kind === "software" ? "Inclusief geschikte " + (product.device_name || "apparaat") : (product.tablet_mode === "required" ? "Inclusief " + tabletName(product) + " (verplicht)" : (product.tablet_mode === "optional" ? (item.tablet ? "Inclusief " + tabletName(product) : "Zonder tablet, eigen apparaat") : ""));
+      var toggle = product.tablet_mode === "optional" ? '<label class="tablet-row summary-tablet"><input type="checkbox" data-optional="' + esc(product.id) + '" ' + (item.tablet ? "checked" : "") + '> <span>' + esc(tabletName(product)) + ' meenemen <small>Zet uit als je je eigen telefoon of tablet gebruikt.</small></span></label>' : "";
       return '<div class="selection-row"><div><strong>' + esc(product.name) + '</strong>' + (note ? '<small>' + esc(note) + '</small>' : "") + '</div><strong>' + item.quantity + '×</strong></div>' + toggle;
     }).join("") + '<p class="selection-period"><strong>Ophalen:</strong> ' + esc(dateLabel(el("start-input").value)) + '<br><strong>Inleveren:</strong> ' + esc(dateLabel(el("end-input").value)) + '</p>';
   }
@@ -226,7 +227,7 @@
       var check = await post("/api/availability", {start: utcInput(start), end: utcInput(end), items: items});
       if (request !== availabilityRequest) return;
       exactAvailable = check.available;
-      el("exact-availability").textContent = check.available ? "Vrij voor deze periode. Na je klik op de bevestigingsmail is de reservering definitief." : (check.without_tablet ? "Het materiaal is vrij, maar er is in deze periode geen iXperium-iPad beschikbaar. Zet de iPad uit als je je eigen telefoon of tablet gebruikt, of kies een andere periode." : "Deze combinatie is niet volledig vrij. Kies een andere periode of pas je selectie aan.");
+      el("exact-availability").textContent = check.available ? "Vrij voor deze periode. Na je klik op de bevestigingsmail is de reservering definitief." : (check.without_tablet ? "Het materiaal is vrij, maar er is in deze periode geen " + tabletName(productById(currentProductId)) + " beschikbaar. Zet de " + tabletName(productById(currentProductId)) + " uit als je je eigen telefoon of tablet gebruikt, of kies een andere periode." : check.tablet_missing ? "Het materiaal is vrij, maar de bijbehorende " + tabletName(productById(currentProductId)) + " is in deze periode al uitgeleend. Zonder die tablet kan het niet mee; kies een andere periode." : "Deze combinatie is niet volledig vrij. Kies een andere periode of pas je selectie aan.");
       el("exact-availability").classList.toggle("unavailable", !check.available);
       el("request-form").querySelector("button[type=submit]").disabled = !check.available;
     } catch (error) {

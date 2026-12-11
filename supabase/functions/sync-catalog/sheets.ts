@@ -82,9 +82,15 @@ export async function readCells(fileId: string, token: string, ranges: string[])
   }
   return out;
 }
-export async function writeCells(fileId: string, token: string, cells: { range: string; value: string }[]): Promise<number> {
+export async function writeCells(fileId: string, token: string,
+  cells: { range: string; value?: string; values?: unknown[][] }[]): Promise<number> {
   const id = encodeURIComponent(fileId);
-  const data = cells.slice(0, 20).map(c => ({ range: checkRange(c.range), values: [[String(c.value ?? '')]] }));
+  // Een cel met value, of een blok met values (rijen x kolommen); samen maximaal 500 cellen.
+  const data = cells.slice(0, 20).map(c => ({ range: checkRange(c.range),
+    values: Array.isArray(c.values) ? c.values.map(row => (Array.isArray(row) ? row : [row]).map(v => String(v ?? '')))
+      : [[String(c.value ?? '')]] }));
+  const count = data.reduce((n, d) => n + d.values.reduce((m, row) => m + row.length, 0), 0);
+  if (count > 500) throw new Error('Te veel cellen in één keer (max 500).');
   await sheets(`${id}/values:batchUpdate`, token, 'POST', { valueInputOption: 'USER_ENTERED', data });
-  return data.length;
+  return count;
 }

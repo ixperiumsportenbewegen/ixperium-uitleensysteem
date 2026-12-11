@@ -128,9 +128,10 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<CatalogSnapshot>
     const values=Array.from({length:7},(_,i)=>raw(tabletSheet,row,i+1));
     if (values.every(value=>value===null || value===undefined || value==='')) continue;
     const code=text(values[0]);const productId=text(values[1]);const pair=`${code}\u0000${productId}`;
-    if (unitIds.get(code.toLowerCase())!=='ix-ipad') errors.push(`Tabletgeschiktheid!A${row}: geen bekende iXperium-tablet.`);
-    const product=products.find(p=>p.id===productId);
-    if (!product || product.tablet_mode==='none') errors.push(`Tabletgeschiktheid!B${row}: product gebruikt geen gekoppelde tablet.`);
+    const tabletProduct=products.find(p=>p.id===unitIds.get(code.toLowerCase()));
+    if (!tabletProduct || tabletProduct.category_id!=='tablets') errors.push(`Tabletgeschiktheid!A${row}: geen bekende iXperium-tablet.`);
+    // Ook producten met tablet_regel 'geen' mogen hier staan (alleen informatief: welke tablets de app hebben).
+    if (!products.find(p=>p.id===productId)) errors.push(`Tabletgeschiktheid!B${row}: onbekende product-ID.`);
     if (pairs.has(pair)) errors.push(`Tabletgeschiktheid!A${row}: combinatie staat dubbel.`);
     pairs.add(pair);
     const appOk=yes(values[2],`Tabletgeschiktheid!C${row}`,errors);

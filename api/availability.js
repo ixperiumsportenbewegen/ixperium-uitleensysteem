@@ -1,4 +1,4 @@
-import {handle,json,period,bookableUnits,busyUnitIds,body,itemList,rpc} from '../lib/index.js';
+import {handle,json,period,bookableUnits,busyUnitIds,body,itemList,rpc,db} from '../lib/index.js';
 export default handle(async (req,res)=>{
   if(req.method==='POST'){
     const input=body(req),{start,end}=period(input.start,input.end),items=itemList(input.items);
@@ -9,7 +9,16 @@ export default handle(async (req,res)=>{
       const plain=await rpc('pick_loan_units',{p_items:[{...items[0],optional_tablet:false}],p_start:start,p_end:end});
       without_tablet=Array.isArray(plain) && plain.length>=items[0].quantity;
     }
-    return json(res,200,{available,without_tablet});
+    let tablet_missing=false;
+    if(!available){
+      // Verplichte tablet: is alleen de tablet bezet? Dan apart melden.
+      const [p]=await db('catalog_products',{query:`select=tablet_mode&id=eq.${encodeURIComponent(items[0].product_id)}`});
+      if(p?.tablet_mode==='required'){
+        const [units,busy]=await Promise.all([bookableUnits(items[0].product_id),busyUnitIds(start,end)]);
+        tablet_missing=units.filter(u=>!busy.has(u.id)).length>=items[0].quantity;
+      }
+    }
+    return json(res,200,{available,without_tablet,tablet_missing});
   }
   const {start,end}=period(req.query.start,req.query.end);
   const [units,busy]=await Promise.all([bookableUnits(),busyUnitIds(start,end)]);
