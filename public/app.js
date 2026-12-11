@@ -374,7 +374,7 @@
       el("staff-dashboard").classList.remove("hidden");
       renderStaffRequests(data);
       startStaffTimer();
-      await loadInventory();
+      if (isAdmin()) await loadInventory();
     } catch (error) {
       staffReady = false;
       if (!resetToken) el("staff-login").classList.remove("hidden");
@@ -674,8 +674,62 @@
       reportData = data; renderReport(data);
     } catch (error) { el("report-output").innerHTML = '<p class="quiet">' + esc(error.message) + '</p>'; }
   }
+  // Rol van het ingelogde account: een stagiair ziet alleen de werklijst.
+  var staffMe = null;
+  function isAdmin() { return !staffMe || staffMe.role !== "stagiair"; }
+  function applyRole(me) {
+    if (!me) return;
+    var changed = !staffMe || staffMe.role !== me.role;
+    staffMe = me;
+    document.querySelectorAll(".admin-tab").forEach(function (b) { b.classList.toggle("hidden", !isAdmin()); });
+    el("staff-who").textContent = "Ingelogd als " + (me.name || me.email) + (me.role === "stagiair" ? " (stagiair: alleen werklijst)" : " (beheerder)");
+    if (changed && !isAdmin()) showTab("requests");
+  }
+  async function loadAccounts() {
+    try {
+      var data = await api("/api/staff/requests?view=accounts");
+      el("account-list").innerHTML = data.accounts.map(function (a) {
+        var self = a.email === data.me.email;
+        return '<div class="unit-card account-card"><div><strong>' + esc(a.name || a.email) + (self ? ' <span class="quiet">(jij)</span>' : "") + '</strong><small>' + esc(a.email) + ' · ' + (a.active ? "wachtwoord ingesteld" : "uitgenodigd, nog geen wachtwoord") + '</small></div>' +
+          '<div class="account-actions">' + (self ? '<span class="status-badge">' + (a.role === "stagiair" ? "Stagiair" : "Beheerder") + '</span>' :
+          '<select data-account-role="' + esc(a.email) + '" aria-label="Rol"><option value="stagiair"' + (a.role === "stagiair" ? " selected" : "") + '>Stagiair</option><option value="beheerder"' + (a.role === "beheerder" ? " selected" : "") + '>Beheerder</option></select>' +
+          '<button type="button" class="secondary-button" data-account-invite="' + esc(a.email) + '">' + (a.active ? "Herstellink sturen" : "Uitnodiging opnieuw") + '</button>' +
+          '<button type="button" class="secondary-button" data-account-delete="' + esc(a.email) + '">Verwijderen</button>') + '</div></div>';
+      }).join("");
+    } catch (error) { el("account-list").innerHTML = '<p class="quiet">' + esc(error.message) + '</p>'; }
+  }
+  async function accountPost(payload, done) {
+    try { await post("/api/staff/request-action", payload); staffToast(done); }
+    catch (error) { staffToast(error.message, true); }
+    loadAccounts();
+  }
+  function bindAccounts() {
+    el("accounts-tab").addEventListener("click", function () { showTab("accounts"); loadAccounts(); });
+    el("account-form").addEventListener("submit", async function (event) {
+      event.preventDefault();
+      var f = event.target, button = f.querySelector("button[type=submit]");
+      button.disabled = true;
+      try {
+        await post("/api/staff/request-action", {action: "account_add", name: f.elements.name.value, email: f.elements.email.value, role: f.elements.role.value});
+        staffToast("Account aangemaakt. " + f.elements.email.value + " krijgt een mail om een wachtwoord te kiezen.");
+        f.reset();
+      } catch (error) { staffToast(error.message, true); }
+      button.disabled = false;
+      loadAccounts();
+    });
+    el("account-list").addEventListener("change", function (event) {
+      var s = event.target.closest("[data-account-role]"); if (!s) return;
+      accountPost({action: "account_update", email: s.dataset.accountRole, role: s.value}, "Rol gewijzigd. Die persoon moet opnieuw inloggen.");
+    });
+    el("account-list").addEventListener("click", function (event) {
+      var inv = event.target.closest("[data-account-invite]"), del = event.target.closest("[data-account-delete]");
+      if (inv) accountPost({action: "account_invite", email: inv.dataset.accountInvite}, "Mail verstuurd naar " + inv.dataset.accountInvite + ".");
+      if (del && window.confirm("Account van " + del.dataset.accountDelete + " verwijderen? Die persoon kan dan niet meer inloggen.")) accountPost({action: "account_delete", email: del.dataset.accountDelete}, "Account verwijderd.");
+    });
+  }
   function showTab(name) {
-    ["requests", "inventory", "closures", "report"].forEach(function (t) {
+    if (!isAdmin() && name !== "requests") name = "requests";
+    ["requests", "inventory", "closures", "report", "accounts"].forEach(function (t) {
       el(t + "-panel").classList.toggle("hidden", t !== name);
       el(t + "-tab").classList.toggle("active", t === name);
     });
@@ -718,6 +772,7 @@
   function renderStaffRequests(data) {
     staffData = data;
     if (data.closures) CLOSURES = data.closures;
+    applyRole(data.me);
     var requests = data.requests || [];
     var today = todayKey(), horizon = nextWorkday(today);
     var byStart = function (a, b) { return new Date(a.start) - new Date(b.start); };
@@ -1056,6 +1111,7 @@
     el("closure-form").elements.from.addEventListener("change", function (event) { var to = el("closure-form").elements.to; if (!to.value || to.value < event.target.value) to.value = event.target.value; });
     el("closure-list").addEventListener("click", function (event) { var b = event.target.closest("[data-closure-delete]"); if (b) deleteClosure(b.dataset.closureDelete); });
     bindInventory();
+    bindAccounts();
     el("inventory-tab").addEventListener("click", function () { loadInventory(); showTab("inventory"); });
     el("failed-mail-refresh").addEventListener("click", loadFailedMail);
     el("failed-mail-list").addEventListener("click", async function (event) {

@@ -1,7 +1,7 @@
 import {sendSmtp} from '../../lib/smtp.js';
 import {handle,json,body,requireStaff,db,fail} from '../../lib/index.js';
 export default handle(async(req,res)=>{
-  await requireStaff(req);
+  await requireStaff(req, true);
   if(req.method==='GET'){
     const rows=await db('loan_outbox',{query:'select=id,recipient,subject,created_at&state=eq.failed&order=created_at.desc&limit=50'});
     return json(res,200,{messages:rows});

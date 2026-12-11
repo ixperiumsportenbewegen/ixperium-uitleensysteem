@@ -1,7 +1,13 @@
-import {handle,json,requireStaff,db,isOverdue,needsTablet,closureList,closureAt,amsterdamTime} from '../../lib/index.js';
+import {handle,json,staffAccount,fail,db,isOverdue,needsTablet,closureList,closureAt,amsterdamTime} from '../../lib/index.js';
 const FIELDS='purpose,closure_ack_at,closure_ack_by,created_by,unit_issue_ack_at,unit_issue_ack_by,modified_at,modified_by,id,code,borrower_name,borrower_email,pickup_at,return_at,status,created_at,prepared_at,prepared_by,issued_at,issued_by,returned_at,returned_by,return_note,staff_note';
 export default handle(async(req,res)=>{
-  const email=await requireStaff(req);
+  const me=await staffAccount(req), email=me.email;
+  const adminView=['inventory','report','accounts'].includes(req.query.view);
+  if(adminView && me.role!=='beheerder') fail(403,'Dit onderdeel is alleen voor beheerders.');
+  if(req.query.view==='accounts'){
+    const rows=await db('staff_allowed',{query:'select=email,name,role,password_set_at,created_at,created_by&order=role.asc,email.asc'});
+    return json(res,200,{me,accounts:rows.map(r=>({email:r.email,name:r.name||'',role:r.role,active:!!r.password_set_at,created_at:r.created_at,created_by:r.created_by||''}))});
+  }
   if(req.query.view==='inventory'){
     const units=await db('inventory_units',{query:'select=id,code,product_id,asset_number,source_status,checked_on,note,temporarily_blocked,updated_at&order=code.asc'});
     const products=await db('catalog_products',{query:'select=id,name,category_name,sort_order&order=sort_order.asc'});
@@ -42,7 +48,7 @@ export default handle(async(req,res)=>{
   const units=unitIds.length?await db('inventory_units',{query:`select=id,code,source_status,temporarily_blocked,updated_at&id=in.(${unitIds.join(',')})`}):[];
   const unitMap=new Map(units.map(u=>[u.id,u]));
   const closures=await closureList();
-  json(res,200,{staff:email,now:new Date().toISOString(),products,closures:closures.map(c=>({id:c.id,start:c.starts_at,end:c.ends_at,reason:c.reason})),requests:rows.map(r=>({
+  json(res,200,{staff:email,me,now:new Date().toISOString(),products,closures:closures.map(c=>({id:c.id,start:c.starts_at,end:c.ends_at,reason:c.reason})),requests:rows.map(r=>({
     id:r.code,name:r.borrower_name,email:r.borrower_email,start:r.pickup_at,end:r.return_at,status:r.status,created_at:r.created_at,
     prepared:!!r.prepared_at,prepared_at:r.prepared_at,prepared_by:r.prepared_by,issued_at:r.issued_at,issued_by:r.issued_by,
     returned_at:r.returned_at,returned_by:r.returned_by,return_note:r.return_note,staff_note:r.staff_note,overdue:isOverdue(r),

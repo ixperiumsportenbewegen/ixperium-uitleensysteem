@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#2d1240">
   <title>iXperium uitleenproef</title>
   <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
-  <link rel="stylesheet" href="/styles.css?v=21">
-  <script defer src="/app.js?v=27"></script>
+  <link rel="stylesheet" href="/styles.css?v=22">
+  <script defer src="/app.js?v=28"></script>
 </head>
 <body>
   <div class="demo-ribbon">GESLOTEN ONLINE PROEF · Materialen met voorraad zijn online aan te vragen</div>
@@ -109,7 +109,8 @@
         <p id="reset-feedback" class="feedback" role="status"></p>
       </form>
       <div id="staff-dashboard" class="hidden">
-        <div class="dashboard-tabs"><button type="button" id="requests-tab" class="tab active">Werklijst</button><button type="button" id="inventory-tab" class="tab">Voorraad</button><button type="button" id="closures-tab" class="tab">Sluitingsdagen</button><button type="button" id="report-tab" class="tab">Rapportage</button></div>
+        <div class="dashboard-tabs"><button type="button" id="requests-tab" class="tab active">Werklijst</button><button type="button" id="inventory-tab" class="tab admin-tab">Voorraad</button><button type="button" id="closures-tab" class="tab admin-tab">Sluitingsdagen</button><button type="button" id="report-tab" class="tab admin-tab">Rapportage</button><button type="button" id="accounts-tab" class="tab admin-tab">Accounts</button></div>
+        <p id="staff-who" class="quiet staff-who"></p>
         <div id="requests-panel"><div class="work-toolbar"><span id="staff-updated" class="quiet"></span><span class="toolbar-buttons"><button type="button" id="staff-new-button" class="primary-button">+ Reservering plaatsen</button><button type="button" id="staff-refresh" class="secondary-button">Vernieuwen ↻</button></span></div><div id="staff-new" class="hidden"></div><div id="staff-stats" class="staff-stats"></div><div id="staff-requests" class="request-list"></div></div>
         <div id="report-panel" class="hidden">
           <div class="inv-head"><div><h2>Rapportage</h2><p class="quiet">Alle voltooide (ingeleverde) uitleningen met een ophaalmoment in de gekozen periode. Namen en e-mailadressen staan alleen in de export.</p></div></div>
@@ -120,6 +121,16 @@
             <span class="report-quick"><button type="button" class="chip" data-range="year">Dit jaar</button><button type="button" class="chip" data-range="lastyear">Vorig jaar</button><button type="button" class="chip" data-range="school">Dit studiejaar</button><button type="button" class="chip" data-range="lastschool">Vorig studiejaar</button></span>
           </form>
           <div id="report-output"></div>
+        </div>
+        <div id="accounts-panel" class="hidden">
+          <div class="inv-head"><div><h2>Accounts</h2><p class="quiet">Wie mag in het beheer? Een beheerder kan alles. Een stagiair ziet alleen de werklijst: reserveringen plaatsen, klaarleggen, meegeven en innemen. Een nieuw account krijgt een mail om zelf een wachtwoord te kiezen.</p></div></div>
+          <form id="account-form" class="edit-form new-booking">
+            <label>Naam <input name="name" maxlength="120" required placeholder="Voor- en achternaam"></label>
+            <label>E-mailadres <input name="email" type="email" required placeholder="naam@han.nl"></label>
+            <label>Rol <select name="role"><option value="stagiair">Stagiair (alleen werklijst)</option><option value="beheerder">Beheerder (alles)</option></select></label>
+            <div class="edit-buttons"><button type="submit" class="primary-button">Account aanmaken en uitnodigen</button></div>
+          </form>
+          <div id="account-list" class="inventory-list"></div>
         </div>
         <div id="closures-panel" class="hidden">
           <div class="inv-head"><div><h2>Sluitingsdagen</h2><p class="quiet">Dagen of uren waarop niets opgehaald of ingeleverd kan worden, bijvoorbeeld een vakantie of studiedag. Het weekend en buiten 9.00-17.00 uur is de balie altijd dicht.</p></div></div>

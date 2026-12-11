@@ -1,5 +1,6 @@
-import {handle,json,body,requireStaff,db,rpc,sendEmail,fail,dutchDate,period,itemList,randomToken,hash,itemsText,origin} from '../../lib/index.js';
+import {handle,json,body,staffAccount,db,rpc,sendEmail,fail,dutchDate,period,itemList,randomToken,hash,itemsText,origin} from '../../lib/index.js';
 import crypto from 'node:crypto';
+import {sendSmtp} from '../../lib/smtp.js';
 const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail','reassign','ack_unit_issue','ack_closure'];
 const UNIT_ACTIONS={unit_update:'update',unit_add:'add',unit_delete:'delete'};
 const SIGNATURE='\n\nGroet,\niXperium Sport en Bewegen';
@@ -11,8 +12,11 @@ async function productNames(){
 function itemText(items,names){ return (items||[]).map(i=>`${i.quantity}× ${names.get(i.product_id)||i.product_id}`).join(', '); }
 
 export default handle(async(req,res)=>{
-  const staff=await requireStaff(req);
+  const me=await staffAccount(req), staff=me.email;
   const input=body(req);
+  const ADMIN_ONLY=[...Object.keys(UNIT_ACTIONS),'closure_add','closure_delete','account_add','account_update','account_delete','account_invite'];
+  if(ADMIN_ONLY.includes(input.action) && me.role!=='beheerder') fail(403,'Dit onderdeel is alleen voor beheerders.');
+  if(String(input.action||'').startsWith('account_')) return accountAction(req,res,staff,input);
   // Voorraad: wijziging gaat via de syncfunctie naar de Google Spreadsheet en daarna naar het systeem.
   if(UNIT_ACTIONS[input.action]){
     const u=input.unit||{};
@@ -149,4 +153,57 @@ async function createForBorrower(req,res,staff,input){
     } catch(error){ console.error('Bevestigingsmail mislukt:',code); }
   }
   json(res,200,{id:code,status:'confirmed',mailed,what});
+}
+
+// Beheeraccounts: toevoegen (met uitnodigingsmail), rol of naam wijzigen, uitnodiging opnieuw sturen, verwijderen.
+const ROLES=['beheerder','stagiair'];
+async function sendInvite(req,email,name,role,by){
+  const token=randomToken();
+  await db('staff_password_resets',{method:'DELETE',query:`email=eq.${encodeURIComponent(email)}`});
+  await db('staff_password_resets',{method:'POST',body:{token_hash:hash(token),email,expires_at:new Date(Date.now()+7*86400000).toISOString(),requested_at:new Date().toISOString()}});
+  const link=`${origin(req)}/beheer#herstel=${token}`;
+  const what=role==='stagiair'?'Je kunt de werklijst gebruiken: reserveringen plaatsen, klaarleggen, meegeven en innemen.':'Je hebt toegang tot alle onderdelen van het beheer.';
+  try{
+    await sendSmtp({to:email,subject:'Je account voor het iXperium-uitleensysteem',text:
+      `Hoi${name?' '+name:''},\n\n${by} heeft een account voor je aangemaakt in het beheer van het iXperium-uitleensysteem. ${what}\n\n`+
+      `Open deze link om je wachtwoord te kiezen. De link is 7 dagen geldig en werkt één keer:\n\n${link}\n\n`+
+      `Daarna log je in op ${origin(req)}/beheer met je e-mailadres en wachtwoord.${SIGNATURE}`});
+  }catch(error){
+    await db('staff_password_resets',{method:'DELETE',query:`email=eq.${encodeURIComponent(email)}`});
+    fail(503,'Het account is opgeslagen, maar de uitnodiging kon niet worden verstuurd. Probeer Uitnodiging opnieuw sturen.');
+  }
+}
+async function accountAction(req,res,staff,input){
+  const email=String(input.email||'').trim().toLowerCase();
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)||email.length>200) fail(400,'Vul een geldig e-mailadres in.');
+  const enc=encodeURIComponent(email);
+  const rows=await db('staff_allowed',{query:`select=email,name,role&email=eq.${enc}&limit=1`});
+  const role=ROLES.includes(input.role)?input.role:null;
+  const name=input.name===undefined?undefined:String(input.name||'').trim().slice(0,120);
+  if(input.action==='account_add'){
+    if(rows.length) fail(409,'Er bestaat al een account met dit e-mailadres.');
+    if(!role) fail(400,'Kies een rol.');
+    if(!name) fail(400,'Vul een naam in.');
+    await db('staff_allowed',{method:'POST',body:{email,name,role,created_by:staff}});
+    if(input.invite!==false) await sendInvite(req,email,name,role,staff);
+    return json(res,200,{ok:true});
+  }
+  if(!rows.length) fail(404,'Account niet gevonden.');
+  if(input.action==='account_invite'){ await sendInvite(req,email,rows[0].name,rows[0].role,staff); return json(res,200,{ok:true}); }
+  if(email===staff) fail(400,'Je eigen account kun je hier niet wijzigen of verwijderen.');
+  if(input.action==='account_update'){
+    const patch={};
+    if(role) patch.role=role;
+    if(name) patch.name=name;
+    if(!Object.keys(patch).length) fail(400,'Er is niets gewijzigd.');
+    await db('staff_allowed',{method:'PATCH',query:`email=eq.${enc}`,body:patch});
+    // Nieuwe rol geldt direct: bestaande sessies vervallen.
+    if(patch.role && patch.role!==rows[0].role) await db('staff_sessions',{method:'DELETE',query:`email=eq.${enc}`});
+    return json(res,200,{ok:true});
+  }
+  if(input.action==='account_delete'){
+    await db('staff_allowed',{method:'DELETE',query:`email=eq.${enc}`});
+    return json(res,200,{ok:true});
+  }
+  fail(400,'Onbekende actie.');
 }
