@@ -10,7 +10,9 @@ export default handle(async (req,res) => {
   const rows = await db('catalog_products',{query:'select=id,name,category_name,one_liner,description,education,image_url,tablet_mode,sort_order&catalog_visible=eq.true&content_approved=eq.true&order=sort_order.asc'});
   const [units,tablets] = await Promise.all([bookableUnits(),tabletInfo()]);
   const counts = units.reduce((m,u)=>m.set(u.product_id,(m.get(u.product_id)||0)+1),new Map());
-  json(res,200,{products:rows.map(p=>({id:p.id,name:p.name,category:p.category_name,one_liner:p.one_liner,description:p.description,education:p.education,image:imageRef(p.image_url),tablet_mode:p.tablet_mode,tablet_name:p.tablet_mode==='none'?null:tabletLabel(tablets,p.id),total:counts.get(p.id)||null,kind:'material'}))});
+  json(res,200,{products:rows.map(p=>({id:p.id,name:p.name,category:p.category_name,one_liner:p.one_liner,description:p.description,education:p.education,image:imageRef(p.image_url),tablet_mode:p.tablet_mode,units:unitList(units,p.id),tablet_name:p.tablet_mode==='none'?null:tabletLabel(tablets,p.id),total:counts.get(p.id)||null,kind:'material'}))});
 },{requiresDb:false});
 
+// Exemplaren tonen (om te kiezen) zodra bij minstens één exemplaar apps/licenties zijn ingevuld.
+function unitList(units,pid){const own=units.filter(u=>u.product_id===pid);return own.length>1&&own.some(u=>u.apps)?own.map(u=>({code:u.code,apps:u.apps||''})):null;}
 function imageRef(value){const v=String(value||'');if(/^https:\/\//.test(v)&&!/\/assets\//.test(v))return v;return v.split('/').pop();}

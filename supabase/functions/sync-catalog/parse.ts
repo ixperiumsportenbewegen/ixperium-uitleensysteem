@@ -108,8 +108,10 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<CatalogSnapshot>
   if (!productIds.has('ix-ipad')) errors.push('Producten: ix-ipad ontbreekt.');
   const units: Record<string,any>[]=[];
   const unitIds=new Map<string,string>();
+  // Kolom G (apps_licenties) is optioneel: wat er op dit exemplaar staat, zichtbaar voor leners.
+  const hasApps=text(raw(unitsSheet,6,7))==='apps_licenties';
   for (let row=7;row<=unitsSheet.rowCount;row++) {
-    const values=Array.from({length:6},(_,i)=>raw(unitsSheet,row,i+1));
+    const values=Array.from({length:hasApps?7:6},(_,i)=>raw(unitsSheet,row,i+1));
     if (values.every(value=>value===null || value===undefined || value==='')) continue;
     const code=text(values[0]);const productId=text(values[1]);const status=text(values[3]);
     if (!code || code.toLowerCase().startsWith('demo-')) errors.push(`Exemplaren!A${row}: gebruik een echt blijvend exemplaarnummer.`);
@@ -120,7 +122,7 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<CatalogSnapshot>
     const checkedOn=day(values[4],`Exemplaren!E${row}`,errors);
     if (status==='inzetbaar' && !checkedOn) errors.push(`Exemplaren!E${row}: controleerdatum is verplicht.`);
     units.push({code,product_id:productId,asset_number:text(values[2]),source_status:status,
-      checked_on:checkedOn,note:text(values[5])});
+      checked_on:checkedOn,note:text(values[5]),apps:hasApps?text(values[6]).slice(0,500):''});
   }
   const compatibility: Record<string,any>[]=[];
   const pairs=new Set<string>();

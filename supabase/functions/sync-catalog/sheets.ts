@@ -36,7 +36,7 @@ export async function writeUnit(fileId: string, token: string, op: UnitOp, resul
   if (index < 0) throw new Error(`Exemplaar ${op.code} staat niet in de spreadsheet.`);
   const row = FIRST_ROW + index;
   if (op.type === 'delete') {
-    await sheets(`${id}/values/${range(row)}:clear`, token, 'POST', {});
+    await sheets(`${id}/values/${range(row, 'A', 'G')}:clear`, token, 'POST', {}); // ook kolom G (apps)
     return;
   }
   const current = rows[index];

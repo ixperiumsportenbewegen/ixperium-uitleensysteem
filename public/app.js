@@ -94,9 +94,27 @@
   }
   function productById(id) { return products.find(function (product) { return product.id === id; }); }
   function tabletName(product) { var n = (product && product.tablet_name) || "iPad"; return n === "iPad" ? "iXperium-iPad" : n; }
+  function unitLabel(code) { var m = String(code).match(/(\d+)$/); return m ? "Nr. " + m[1] : code; }
+  // Exemplaren met hun apps/licenties; de lener kan er gericht een of meer kiezen.
+  function unitPicker(product, inCart) {
+    if (!product.units || !inCart) return "";
+    var busy = (availability && availability[product.id] && availability[product.id].busy) || [];
+    var chosen = inCart.units || [];
+    return '<div class="unit-picker"><strong>Kies een specifiek exemplaar <small>(optioneel)</small></strong><small>Zonder keuze krijg je een vrij exemplaar.</small>' + product.units.map(function (u) {
+      var isBusy = busy.indexOf(u.code) >= 0, on = chosen.indexOf(u.code) >= 0;
+      return '<label class="unit-option' + (isBusy ? " busy" : "") + '"><input type="checkbox" data-unit="' + esc(product.id) + '" value="' + esc(u.code) + '" ' + (on ? "checked" : "") + ' ' + (isBusy && !on ? "disabled" : "") + '> <span><b>' + esc(unitLabel(u.code)) + '</b>' + (isBusy ? ' <em>bezet</em>' : "") + '<small>' + esc(u.apps || "Geen extra apps of licenties") + '</small></span></label>';
+    }).join("") + '</div>';
+  }
+  function unitOverview(product) {
+    if (!product.units) return "";
+    return '<details class="education-details unit-overview" open><summary>Apps en licenties per exemplaar</summary><ul>' + product.units.map(function (u) { return '<li><b>' + esc(unitLabel(u.code)) + '</b>: ' + esc(u.apps || "geen extra apps of licenties") + '</li>'; }).join("") + '</ul><p class="quiet">Bij je aanvraag kun je een specifiek exemplaar kiezen.</p></details>';
+  }
   function selectedItems() {
     return Object.keys(selected).map(function (id) {
-      return {product_id: id, quantity: selected[id].quantity, tablet: !!selected[id].tablet};
+      var units = selected[id].units || [];
+      var item = {product_id: id, quantity: units.length || selected[id].quantity, tablet: !!selected[id].tablet};
+      if (units.length) item.units = units.slice();
+      return item;
     });
   }
 
@@ -126,7 +144,7 @@
     var description = product.description;
     var education = product.education ? '<details class="education-details"><summary>In het onderwijs</summary><p>' + esc(product.education) + '</p></details>' : "";
     var tabletNote = product.kind === "software" ? "Bij deze app wordt automatisch een geschikte " + (product.device_name || "apparaat") + " gereserveerd. De licentie moet voor de hele leenperiode geldig zijn." : (product.tablet_mode === "required" ? "Bij dit product hoort verplicht een " + tabletName(product) + " (vanwege de app of licentie). Die reserveren we automatisch mee." : (product.tablet_mode === "optional" ? "We reserveren standaard een " + tabletName(product) + " mee. Gebruik je liever je eigen telefoon of tablet? Dan kun je de " + tabletName(product) + " bij je aanvraag uitzetten." : ""));
-    el("availability-product").innerHTML = '<div class="detail-layout"><div class="detail-image">' + productImage(product) + '</div><div class="detail-copy"><span class="product-category">' + esc(product.category) + '</span><h1>' + esc(product.name) + '</h1><p>' + esc(description) + '</p>' + education + (tabletNote ? '<p class="tablet-note">' + esc(tabletNote) + '</p>' : "") + '</div></div>';
+    el("availability-product").innerHTML = '<div class="detail-layout"><div class="detail-image">' + productImage(product) + '</div><div class="detail-copy"><span class="product-category">' + esc(product.category) + '</span><h1>' + esc(product.name) + '</h1><p>' + esc(description) + '</p>' + education + unitOverview(product) + (tabletNote ? '<p class="tablet-note">' + esc(tabletNote) + '</p>' : "") + '</div></div>';
     var bookable = !!product.total;
     el("start-loan").disabled = !bookable;
     el("start-loan").textContent = bookable ? "Vraag uitleen aan →" : "Online lenen volgt later";
@@ -152,7 +170,7 @@
       if (inCart && product.kind === "software") tablet = '<div class="tablet-row">✓ Geschikte ' + esc(product.device_name || "apparaat") + ' inbegrepen</div>';
       if (inCart && product.tablet_mode === "required") tablet = '<div class="tablet-row">✓ ' + esc(tabletName(product)) + ' gaat verplicht mee (app of licentie)</div>';
       if (inCart && product.tablet_mode === "optional") tablet = '<label class="tablet-row"><input type="checkbox" data-optional="' + esc(product.id) + '" ' + (inCart.tablet ? "checked" : "") + '> <span>' + esc(tabletName(product)) + ' meenemen <small>Zet uit als je je eigen telefoon of tablet gebruikt.</small></span></label>';
-      return '<article class="product-card ' + (inCart ? "selected" : "") + '"><div class="product-image">' + image + '</div><div class="product-body"><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3><p>' + esc(product.description) + '</p><div class="product-footer"><span class="stock ' + (free < 1 ? "empty" : "") + '">' + (!known ? "Beschikbaarheid nog niet bekend" : (esc(free) + ' vrij van ' + esc(product.total))) + '</span><button type="button" class="small-button ' + (inCart ? "selected" : "") + '" data-select="' + esc(product.id) + '" ' + (!inCart && free < 1 ? "disabled" : "") + '>' + (inCart ? "Gekozen ✓" : "Voeg toe +") + '</button></div>' + (inCart ? '<div class="quantity-row">Aantal <button type="button" data-minus="' + esc(product.id) + '" aria-label="Minder ' + esc(product.name) + '">−</button><strong>' + inCart.quantity + '×</strong><button type="button" data-plus="' + esc(product.id) + '" aria-label="Meer ' + esc(product.name) + '" ' + (inCart.quantity >= free ? "disabled" : "") + '>+</button></div>' : "") + tablet + '</div></article>';
+      return '<article class="product-card ' + (inCart ? "selected" : "") + '"><div class="product-image">' + image + '</div><div class="product-body"><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3><p>' + esc(product.description) + '</p><div class="product-footer"><span class="stock ' + (free < 1 ? "empty" : "") + '">' + (!known ? "Beschikbaarheid nog niet bekend" : (esc(free) + ' vrij van ' + esc(product.total))) + '</span><button type="button" class="small-button ' + (inCart ? "selected" : "") + '" data-select="' + esc(product.id) + '" ' + (!inCart && free < 1 ? "disabled" : "") + '>' + (inCart ? "Gekozen ✓" : "Voeg toe +") + '</button></div>' + (inCart ? '<div class="quantity-row">Aantal <button type="button" data-minus="' + esc(product.id) + '" aria-label="Minder ' + esc(product.name) + '" ' + (inCart.units && inCart.units.length ? "disabled" : "") + '>−</button><strong>' + inCart.quantity + '×</strong><button type="button" data-plus="' + esc(product.id) + '" aria-label="Meer ' + esc(product.name) + '" ' + (inCart.quantity >= free || (inCart.units && inCart.units.length) ? "disabled" : "") + '>+</button></div>' : "") + tablet + '</div></article>';
     }).join("");
     renderSummary();
   }
@@ -166,7 +184,8 @@
       var product = productById(item.product_id);
       var note = product.kind === "software" ? "Inclusief geschikte " + (product.device_name || "apparaat") : (product.tablet_mode === "required" ? "Inclusief " + tabletName(product) + " (verplicht)" : (product.tablet_mode === "optional" ? (item.tablet ? "Inclusief " + tabletName(product) : "Zonder tablet, eigen apparaat") : ""));
       var toggle = product.tablet_mode === "optional" ? '<label class="tablet-row summary-tablet"><input type="checkbox" data-optional="' + esc(product.id) + '" ' + (item.tablet ? "checked" : "") + '> <span>' + esc(tabletName(product)) + ' meenemen <small>Zet uit als je je eigen telefoon of tablet gebruikt.</small></span></label>' : "";
-      return '<div class="selection-row"><div><strong>' + esc(product.name) + '</strong>' + (note ? '<small>' + esc(note) + '</small>' : "") + '</div><strong>' + item.quantity + '×</strong></div>' + toggle;
+      if (item.units) note = (note ? note + " · " : "") + "Gekozen: " + item.units.map(unitLabel).join(", ");
+      return '<div class="selection-row"><div><strong>' + esc(product.name) + '</strong>' + (note ? '<small>' + esc(note) + '</small>' : "") + '</div><strong>' + item.quantity + '×</strong></div>' + toggle + unitPicker(product, selected[item.product_id]);
     }).join("") + '<p class="selection-period"><strong>Ophalen:</strong> ' + esc(dateLabel(el("start-input").value)) + '<br><strong>Inleveren:</strong> ' + esc(dateLabel(el("end-input").value)) + '</p>';
   }
   async function loadCalendar() {
@@ -674,6 +693,13 @@
     });
     function onTabletToggle(event) {
       if (event.target.matches("[data-optional]")) { selected[event.target.dataset.optional].tablet = event.target.checked; renderProducts(); loadAvailability(); }
+      if (event.target.matches("[data-unit]")) {
+        var pick = selected[event.target.dataset.unit]; if (!pick) return;
+        var list = (pick.units || []).filter(function (c) { return c !== event.target.value; });
+        if (event.target.checked) list.push(event.target.value);
+        list.sort(); pick.units = list; pick.quantity = list.length || 1;
+        renderProducts(); loadAvailability();
+      }
     }
     el("product-grid").addEventListener("change", onTabletToggle);
     el("selection-summary").addEventListener("change", onTabletToggle);

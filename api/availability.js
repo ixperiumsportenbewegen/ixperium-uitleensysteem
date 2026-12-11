@@ -24,8 +24,8 @@ export default handle(async (req,res)=>{
   const [units,busy]=await Promise.all([bookableUnits(),busyUnitIds(start,end)]);
   const availability={};
   for(const u of units){
-    const a=availability[u.product_id]||(availability[u.product_id]={free:0,total:0});
-    a.total++; if(!busy.has(u.id)) a.free++;
+    const a=availability[u.product_id]||(availability[u.product_id]={free:0,total:0,busy:[]});
+    a.total++; if(!busy.has(u.id)) a.free++; else a.busy.push(u.code);
   }
   json(res,200,{availability});
 });

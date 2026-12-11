@@ -122,3 +122,9 @@
 .checkout-card label.summary-tablet { flex-direction: row; align-items: flex-start; gap: .6rem; font-weight: 700; margin: .8rem 0; }
 .checkout-card label.summary-tablet input, .panel label.tablet-edit input { width: 1.15rem; height: 1.15rem; min-height: 0; padding: 0; flex: none; margin-top: .1rem; accent-color: var(--purple); }
 .panel label.tablet-edit { flex-direction: row; align-items: center; }
+
+.unit-picker{margin-top:.9rem;border-top:1px solid var(--line);padding-top:.8rem;display:grid;gap:.45rem;font-size:.8rem}.unit-picker>small{color:var(--muted)}.unit-picker strong small{font-weight:normal;color:var(--muted)}.unit-option{display:flex;gap:.5rem;align-items:flex-start;padding:.45rem .55rem;border:1px solid var(--line);border-radius:.6rem;cursor:pointer}.unit-option input{accent-color:var(--purple);margin-top:.15rem}.unit-option small{display:block;color:var(--muted)}.unit-option em{font-style:normal;color:#a44242;font-weight:700;font-size:.72rem}.unit-option.busy{opacity:.6}.unit-overview ul{margin:.5rem 0;padding-left:1.1rem;line-height:1.6;font-size:.88rem}
+.checkout-card label.unit-option { flex-direction: row; align-items: flex-start; gap: .6rem; margin: 0; font-weight: normal; font-size: .82rem; }
+.checkout-card label.unit-option input { width: 1.15rem; height: 1.15rem; min-height: 0; padding: 0; flex: none; margin-top: .1rem; }
+.checkout-card label.unit-option b { font-weight: 700; }
+.unit-picker { margin-bottom: .8rem; }
