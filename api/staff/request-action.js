@@ -134,7 +134,7 @@ export default handle(async(req,res)=>{
     prepare:[`Je materiaal ligt klaar: ${r.code}`,`Je materiaal ligt klaar bij de iXperium Playground. Je kunt het ophalen op ${dutchDate(r.pickup_at)}. Neem je HAN-pas mee.`],
     issue:[`Meegegeven: ${r.code}`,`Je hebt je materiaal opgehaald. Lever het uiterlijk ${dutchDate(r.return_at)} weer in bij de iXperium Playground (werkdagen 9.00 tot 17.00 uur). Veel plezier!`],
     return:[`Ingeleverd: ${r.code}`,`Bedankt! We hebben je materiaal weer ontvangen.`],
-    reject:[`Reservering geannuleerd: ${r.code}`,`Je aanvraag of reservering is helaas door iXperium geannuleerd.${note?`\n\nReden: ${note}`:''}\n\nHeb je vragen? Mail dan naar iXperium Sport en Bewegen.`]
+    reject:[`Reservering geannuleerd: ${r.code}`,`Je aanvraag of reservering is helaas door iXperium geannuleerd.${note?`\n\nReden: ${note}`:''}\n\nHeb je vragen? Beantwoord dan deze mail.`]
   }[input.action];
   let mailed=false;
   if(mail){
