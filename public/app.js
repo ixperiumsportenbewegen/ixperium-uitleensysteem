@@ -623,6 +623,7 @@
       '<label class="span-2">Opleiding of doel <small>(optioneel)</small><input name="purpose" maxlength="200" placeholder="Bijv. ALO jaar 2, minor, open dag" autocomplete="off"></label>' +
       '<label>Ophalen <input name="start" type="datetime-local" value="' + esc(day) + 'T10:00"></label>' +
       '<label>Inleveren <input name="end" type="datetime-local" value="' + esc(nextWorkday(day)) + 'T10:00"></label>' +
+      '<p class="quiet span-2 line-note">Is het materiaal al mee? Kies dan het ophaalmoment in het verleden. De reservering wordt dan direct vastgelegd als meegegeven.</p>' +
       '<div class="line-editor span-2" data-lines>' + linesHtml([{product_id: first.id, quantity: 1, tablet: first.tablet_mode === "optional", units: []}], {busy: newBusy, own: []}) + '</div>' +
       '<label class="tablet-edit span-2"><input name="mail" type="checkbox" checked> Bevestigingsmail met persoonlijke link naar de lener sturen</label>' +
       '<div class="edit-buttons"><button type="submit" class="primary-button">Reservering plaatsen</button><button type="button" class="secondary-button" data-new-cancel>Annuleren</button></div></form>';
@@ -666,7 +667,7 @@
         items: items,
         start: new Date(start).toISOString(), end: new Date(end).toISOString(), mail: form.elements.mail.checked, purpose: form.elements.purpose.value});
       el("staff-new").classList.add("hidden"); el("staff-new").innerHTML = "";
-      staffToast("Reservering " + result.id + " geplaatst (" + result.what + ")." + (result.mailed ? " De lener heeft een bevestigingsmail gekregen." : ""));
+      staffToast("Reservering " + result.id + (result.status === "issued" ? " vastgelegd als meegegeven" : " geplaatst") + " (" + result.what + ")." + (result.mailed ? " De lener heeft een bevestigingsmail gekregen." : ""));
       staffData = await api("/api/staff/requests");
       rerenderStaff();
     } catch (error) { staffToast(error.message, true); button.disabled = false; }

@@ -152,28 +152,35 @@ export default handle(async(req,res)=>{
 // Beheer plaatst een reservering namens een lener (live of per mail gevraagd). Daarna gedraagt die zich
 // als een reservering die de lener zelf heeft bevestigd: zelfde regels, werklijst, mails en herinneringen.
 async function createForBorrower(req,res,staff,input){
-  const {start,end}=period(input.start,input.end,{maxDays:null}), items=itemList(input.items);
+  const {start,end}=period(input.start,input.end,{maxDays:null,allowPast:true}), items=itemList(input.items);
+  // Ophaalmoment in het verleden: het materiaal is al mee. Dan leggen we het direct vast als meegegeven.
+  const alreadyOut=new Date(start).getTime()<Date.now();
   const name=String(input.name||'').trim(), email=String(input.email||'').trim().toLowerCase();
   if(name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email)) fail(400,'Vul de naam en het HAN-e-mailadres van de lener in.');
   const code='IX-'+crypto.randomBytes(5).toString('hex').toUpperCase();
   const verify=randomToken(), personal=randomToken();
-  try { await rpc('pilot_create_request_items',{p_code:code,p_name:name,p_email:email,p_start:start,p_end:end,p_items:items,p_verify_hash:hash(verify),p_verify_expires_at:new Date(Date.now()+3600000).toISOString(),p_max_days:null}); }
+  try { await rpc('pilot_create_request_items',{p_code:code,p_name:name,p_email:email,p_start:start,p_end:end,p_items:items,p_verify_hash:hash(verify),p_verify_expires_at:new Date(Date.now()+3600000).toISOString(),p_max_days:null,p_allow_past:true}); }
   catch(error){ fail(409,'Niet beschikbaar: er is in deze periode niet genoeg vrij (of de tablet ontbreekt).'); }
   let result;
   try { result=await rpc('reserve_verified_request',{p_verify_hash:hash(verify),p_personal_hash:hash(personal)}); }
   catch(error){ fail(409,'De reservering kon niet worden vastgelegd.'); }
   await db('loan_requests',{method:'PATCH',query:`id=eq.${result.request_id}`,prefer:'return=minimal',body:{created_by:staff,purpose:String(input.purpose||'').trim().slice(0,200)||null}});
   if(result.status!=='confirmed') fail(409,'Niet beschikbaar: de periode is net door iemand anders gereserveerd.');
+  if(alreadyOut){
+    await rpc('staff_request_action',{p_request_id:result.request_id,p_action:'issue',p_staff:staff,p_note:''});
+    await db('loan_requests',{method:'PATCH',query:`id=eq.${result.request_id}`,prefer:'return=minimal',body:{issued_at:start}});
+  }
   const what=await itemsText(result.request_id);
   const statusUrl=`${origin(req)}/?request=${personal}`;
   let mailed=false;
   if(input.mail!==false){
     try {
-      await sendEmail(email,`Reservering bevestigd: ${code}`,`Hoi ${name},\n\nWe hebben voor je gereserveerd bij iXperium Sport en Bewegen. We leggen het voor je klaar bij de iXperium Playground.\n\nOphalen: ${dutchDate(start)}\nInleveren: ${dutchDate(end)}\nMateriaal: ${what}\n\nOphalen en inleveren gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur. Via de persoonlijke link hieronder volg je je reservering of annuleer je hem.`,statusUrl);
+      if(alreadyOut) await sendEmail(email,`Meegegeven: ${code}`,`Hoi ${name},\n\nWe hebben vastgelegd dat je materiaal van iXperium Sport en Bewegen hebt meegekregen.\n\nMeegekregen: ${dutchDate(start)}\nInleveren: uiterlijk ${dutchDate(end)}\nMateriaal: ${what}\n\nInleveren gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur. Via de persoonlijke link hieronder bekijk je je lening.`,statusUrl);
+      else await sendEmail(email,`Reservering bevestigd: ${code}`,`Hoi ${name},\n\nWe hebben voor je gereserveerd bij iXperium Sport en Bewegen. We leggen het voor je klaar bij de iXperium Playground.\n\nOphalen: ${dutchDate(start)}\nInleveren: ${dutchDate(end)}\nMateriaal: ${what}\n\nOphalen en inleveren gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur. Via de persoonlijke link hieronder volg je je reservering of annuleer je hem.`,statusUrl);
       mailed=true;
     } catch(error){ console.error('Bevestigingsmail mislukt:',code); }
   }
-  json(res,200,{id:code,status:'confirmed',mailed,what:await itemsText(result.request_id,true)});
+  json(res,200,{id:code,status:alreadyOut?'issued':'confirmed',mailed,what:await itemsText(result.request_id,true)});
 }
 
 // Beheeraccounts: toevoegen (met uitnodigingsmail), rol of naam wijzigen, uitnodiging opnieuw sturen, verwijderen.
