@@ -160,3 +160,28 @@
 .main-nav{background:transparent;border:0}.nav-button{color:#fff}.nav-button.active,.nav-button:hover{background:#f6f01d;color:var(--dark)}
 @media(max-width:900px){.site-header{padding:.9rem 1rem}}
 @media(max-width:620px){.site-header{display:flex;flex-wrap:wrap;gap:.6rem}.brand{margin-bottom:0}.brand img{height:36px}.brand-sep{height:32px}.brand-text{font-size:1rem}.brand-text small{font-size:.68rem}.main-nav{width:100%;background:#ffffff14}}
+/* Winkelmandje */
+.cart-nav .count{background:#ffffff30;color:#fff;transition:background .2s}.cart-nav.has-items .count{background:#f6f01d;color:var(--dark)}.cart-nav.active .count{background:var(--dark);color:#f6f01d}
+.admin-route .cart-nav{display:none}
+.card-actions{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}.add-button{background:#fff;border:1px solid var(--purple)}.add-button.in-cart{background:var(--purple);color:#fff}
+.cart-list{display:grid;gap:.8rem}
+.cart-row{display:grid;grid-template-columns:120px 1fr;gap:1.1rem;background:#fff;border:1px solid var(--line);border-radius:1rem;padding:1rem;align-items:start}
+.cart-row.problem{border-color:#e7a1a1;background:#fff8f7}
+.cart-image{height:110px;display:flex;align-items:center;justify-content:center;background:#fff;border-radius:.7rem;overflow:hidden}.cart-image img{max-width:100%;max-height:100%;object-fit:contain}.cart-image .tablet-icon{font-size:2.6rem}
+.cart-head{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start}.cart-head h3{margin:.3rem 0 .2rem;font-size:1.1rem}
+.cart-body .quantity-row{margin-top:.5rem}.remove-line{margin-left:auto;color:#a22d40;font-size:.82rem}
+.cart-empty{background:#fff;border:1px dashed #d9cbe2;border-radius:1rem;padding:1.6rem;text-align:center}.cart-empty p{margin:0 0 1rem;color:var(--muted)}
+.avail-badge.ok{background:#e6f6ee;color:#167052}.avail-badge.no{background:#fde8e6;color:#a22d40}
+@media(max-width:620px){.cart-row{grid-template-columns:72px 1fr;gap:.7rem}.cart-image{height:72px}.cart-head{display:block}}
+.cart-head .avail-badge{margin:0;white-space:nowrap}
+/* Regels bewerken (Wijzigen / Reservering plaatsen) */
+.line-editor{display:grid;gap:.6rem}
+.line-row{display:grid;grid-template-columns:minmax(0,1fr) 110px auto;gap:.6rem;align-items:end;background:#fff;border:1px solid var(--line);border-radius:.7rem;padding:.7rem}
+.line-row .remove-line{align-self:center;margin:0 0 .5rem}
+.line-extra{grid-column:1/-1;display:grid;gap:.4rem}.line-extra:empty{display:none}.line-note{margin:0;font-size:.8rem}
+.edit-form .line-extra label.tablet-edit{flex-direction:row;align-items:center;gap:.5rem}.edit-form .line-extra label.tablet-edit input{width:1.1rem;height:1.1rem;padding:0;flex:none}
+.line-units summary{cursor:pointer;font-weight:700;font-size:.82rem;color:var(--purple)}
+.edit-form label.unit-option{flex-direction:row;align-items:flex-start;gap:.55rem;font-weight:400;background:#fff}.edit-form label.unit-option input{width:1.1rem;height:1.1rem;padding:0;flex:none;margin-top:.1rem}
+.line-add{justify-self:start;min-height:40px;padding:.4rem .8rem;font-size:.82rem}
+@media(max-width:620px){.line-row{grid-template-columns:1fr 90px}.line-row .remove-line{grid-column:1/-1;justify-self:start}}
+.quantity-row .remove-line{width:auto;min-width:0;height:auto;border:0;background:none;padding:0;margin-left:auto;text-decoration:underline;box-shadow:none}

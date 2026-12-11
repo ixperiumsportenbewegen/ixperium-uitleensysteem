@@ -15,6 +15,6 @@ export default handle(async(req,res)=>{
   const details=`Ophalen: ${dutchDate(request.pickup_at)}\nInleveren: ${dutchDate(request.return_at)}\nMateriaal: ${what}`;
   try { await sendEmail(request.borrower_email,`${confirmed?'Reservering bevestigd':'Niet meer beschikbaar'}: ${request.code}`,`Hoi ${request.borrower_name},\n\n${message}\n\n${details}\n\nOphalen en inleveren gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur. Via de persoonlijke link hieronder volg je je reservering of annuleer je hem.`,statusUrl); }
   catch(error){ console.error('Statusmail mislukt:',request.code); }
-  if(confirmed) await notifyStaff(`Nieuwe reservering ${request.code}: ${what}`,`Er is een nieuwe reservering die klaargelegd moet worden.\n\nNaam: ${request.borrower_name}\nE-mail: ${request.borrower_email}\n${details}\n\nOpen de werklijst om het klaar te leggen.`,req);
+  if(confirmed) await notifyStaff(`Nieuwe reservering ${request.code}: ${await itemsText(result.request_id,true)}`,`Er is een nieuwe reservering die klaargelegd moet worden.\n\nNaam: ${request.borrower_name}\nE-mail: ${request.borrower_email}\n${details}\n\nOpen de werklijst om het klaar te leggen.`,req);
   json(res,200,{id:request.code,status:result.status,message,status_url:statusUrl});
 });

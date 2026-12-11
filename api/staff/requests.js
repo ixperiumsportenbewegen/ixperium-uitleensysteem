@@ -36,7 +36,7 @@ export default handle(async(req,res)=>{
   const done=await db('loan_requests',{query:`select=${FIELDS}&status=in.(returned,rejected,cancelled,unavailable)&order=updated_at.desc&limit=30`});
   const rows=[...open,...done];
   const ids=rows.map(r=>r.id);
-  const items=ids.length?await db('loan_request_items',{query:`select=request_id,product_id,quantity,optional_tablet&request_id=in.(${ids.join(',')})`}):[];
+  const items=ids.length?await db('loan_request_items',{query:`select=request_id,product_id,quantity,optional_tablet,unit_codes&request_id=in.(${ids.join(',')})&order=product_id.asc`}):[];
   const allocations=ids.length?await db('unit_allocations',{query:`select=request_id,unit_id,active,start_at,end_at&request_id=in.(${ids.join(',')})`}):[];
   const catalog=await db('catalog_products',{query:'select=id,name,tablet_mode,inventory_checked,catalog_visible,content_approved&order=sort_order.asc'});
   const names=new Map(catalog.map(p=>[p.id,p.name])), modes=new Map(catalog.map(p=>[p.id,p.tablet_mode]));
@@ -52,7 +52,7 @@ export default handle(async(req,res)=>{
     id:r.code,name:r.borrower_name,email:r.borrower_email,start:r.pickup_at,end:r.return_at,status:r.status,created_at:r.created_at,
     prepared:!!r.prepared_at,prepared_at:r.prepared_at,prepared_by:r.prepared_by,issued_at:r.issued_at,issued_by:r.issued_by,
     returned_at:r.returned_at,returned_by:r.returned_by,return_note:r.return_note,staff_note:r.staff_note,overdue:isOverdue(r),
-    items:items.filter(i=>i.request_id===r.id).map(i=>({product_id:i.product_id,name:names.get(i.product_id)||i.product_id,quantity:i.quantity,tablet:needsTablet(modes.get(i.product_id),i.optional_tablet)})),modified_at:r.modified_at,modified_by:r.modified_by,created_by:r.created_by,purpose:r.purpose,
+    items:items.filter(i=>i.request_id===r.id).map(i=>({product_id:i.product_id,name:names.get(i.product_id)||i.product_id,quantity:i.quantity,tablet:needsTablet(modes.get(i.product_id),i.optional_tablet),optional:!!i.optional_tablet,units:i.unit_codes||[]})),modified_at:r.modified_at,modified_by:r.modified_by,created_by:r.created_by,purpose:r.purpose,
     unit_issue_ack_at:r.unit_issue_ack_at,unit_issue_ack_by:r.unit_issue_ack_by,closure_ack_by:r.closure_ack_by,
     closure_issue:closureIssue(closures,r),
     ...unitInfo(currentUnits(allocations,r),unitMap,r)}))});
