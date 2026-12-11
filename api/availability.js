@@ -2,23 +2,28 @@ import {handle,json,period,bookableUnits,busyUnitIds,body,itemList,rpc,db,tablet
 export default handle(async (req,res)=>{
   if(req.method==='POST'){
     const input=body(req),{start,end}=period(input.start,input.end),items=itemList(input.items);
-    const chosen=await rpc('pick_loan_units',{p_items:items,p_start:start,p_end:end});
-    const available=Array.isArray(chosen) && chosen.length>=items[0].quantity;
-    let without_tablet=null;
-    if(!available && items[0].optional_tablet){
-      const plain=await rpc('pick_loan_units',{p_items:[{...items[0],optional_tablet:false}],p_start:start,p_end:end});
-      without_tablet=Array.isArray(plain) && plain.length>=items[0].quantity;
-    }
-    let tablet_missing=false;
+    const pick=list=>rpc('pick_loan_units',{p_items:list,p_start:start,p_end:end}).then(r=>Array.isArray(r));
+    const available=await pick(items);
+    // Niet alles vrij: per regel uitzoeken wat het probleem is, zodat het mandje het kan tonen.
+    const lines=[];
+    let without_tablet=null, tablet_missing=false;
     if(!available){
-      // Verplichte tablet: is alleen de tablet bezet? Dan apart melden.
-      const [p]=await db('catalog_products',{query:`select=tablet_mode&id=eq.${encodeURIComponent(items[0].product_id)}`});
-      if(p?.tablet_mode==='required'){
-        const [units,busy]=await Promise.all([bookableUnits(items[0].product_id),busyUnitIds(start,end)]);
-        tablet_missing=units.filter(u=>!busy.has(u.id)).length>=items[0].quantity;
+      const products=await db('catalog_products',{query:`select=id,tablet_mode&id=in.(${items.map(i=>encodeURIComponent(i.product_id)).join(',')})`});
+      const busy=await busyUnitIds(start,end);
+      for(const item of items){
+        const line={product_id:item.product_id,ok:await pick([item])};
+        if(!line.ok && item.optional_tablet) line.without_tablet=await pick([{...item,optional_tablet:false}]);
+        if(!line.ok && products.find(p=>p.id===item.product_id)?.tablet_mode==='required'){
+          const units=await bookableUnits(item.product_id);
+          line.tablet_missing=units.filter(u=>!busy.has(u.id)).length>=item.quantity;
+        }
+        lines.push(line);
       }
+      // Elke regel los wel vrij, samen niet: dan zijn er te weinig tablets voor alles tegelijk.
+      if(lines.every(l=>l.ok)) lines.forEach(l=>{l.combined=true;});
+      if(items.length===1){ without_tablet=lines[0].without_tablet??null; tablet_missing=!!lines[0].tablet_missing; }
     }
-    return json(res,200,{available,without_tablet,tablet_missing});
+    return json(res,200,{available,without_tablet,tablet_missing,lines});
   }
   const {start,end}=period(req.query.start,req.query.end);
   const [units,busy]=await Promise.all([bookableUnits(),busyUnitIds(start,end)]);

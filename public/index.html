@@ -3,20 +3,22 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#2d1240">
-  <title>iXperium uitleenproef</title>
+  <meta name="theme-color" content="#662a88">
+  <title>iXperium Sport en Bewegen · Uitleensysteem</title>
   <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
-  <link rel="stylesheet" href="/styles.css?v=23">
-  <script defer src="/app.js?v=30"></script>
+  <link rel="stylesheet" href="/styles.css?v=27">
+  <script defer src="/app.js?v=31"></script>
 </head>
 <body>
   <header class="site-header">
-    <a class="brand" href="/" aria-label="iXperium uitleenproef, startpagina">
-      <img src="/assets/ixperium-logo-purple.png" alt="iXperium">
-      <span>Sport en Bewegen <small>Uitleenproef</small></span>
+    <a class="brand" href="/" aria-label="iXperium Sport en Bewegen uitleensysteem, startpagina">
+      <img src="/assets/ixperium-logo-white.png" alt="iXperium">
+      <span class="brand-sep" aria-hidden="true"></span>
+      <span class="brand-text">Sport en Bewegen <small>Uitleensysteem</small></span>
     </a>
     <nav class="main-nav" aria-label="Hoofdnavigatie">
       <button type="button" data-view="catalog" class="nav-button active">Materialen lenen</button>
+      <button type="button" data-view="loan" id="cart-nav" class="nav-button cart-nav">Mandje <span id="cart-count" class="count">0</span></button>
       <button type="button" data-view="staff" class="nav-button admin-only">Beheer</button>
     </nav>
   </header>
@@ -55,8 +57,10 @@
     </section>
 
     <section id="loan-view" class="view hidden">
-      <button type="button" class="text-button" data-view="availability">← Terug naar beschikbaarheid</button>
-      <div class="section-heading first-heading"><div><span class="eyebrow">Stap 1</span><h2>Kies je leenperiode</h2></div><p>We controleren de precieze ophaal- en inlevertijd voor je volledige selectie.</p></div>
+      <button type="button" class="text-button" data-view="catalog">← Verder kijken in de catalogus</button>
+      <div class="section-heading first-heading"><div><span class="eyebrow">Stap 1</span><h2>Je mandje</h2></div><button type="button" class="secondary-button" data-view="catalog">+ Nog iets toevoegen</button></div>
+      <div id="product-grid" class="cart-list"></div>
+      <div class="section-heading"><div><span class="eyebrow">Stap 2</span><h2>Kies je leenperiode</h2></div><p>Eén ophaal- en inlevermoment voor alles in je mandje. We controleren of alles tegelijk vrij is.</p></div>
       <div class="period-panel">
         <label>Ophalen <input id="start-input" type="datetime-local" required></label>
         <div class="arrow" aria-hidden="true">→</div>
@@ -66,11 +70,10 @@
       <p class="quiet opening-hint">Ophalen en inleveren kan op werkdagen (ma t/m vr) tussen 9.00 en 17.00 uur bij de iXperium Playground.</p>
       <p id="exact-availability" class="exact-availability" role="status">Kies een geldige periode om de beschikbaarheid te controleren.</p>
 
-      <details class="more-materials"><summary>Aantal aanpassen</summary><p class="quiet">Zijn er meerdere exemplaren, dan kun je er meer tegelijk aanvragen.</p><div id="product-grid" class="product-grid"></div></details>
 
-      <div class="section-heading checkout-heading"><div><span class="eyebrow">Stap 2</span><h2>Controleer je aanvraag</h2></div><p>Na je klik op de bevestigingsmail is de reservering definitief. Wij leggen het voor je klaar.</p></div>
+      <div class="section-heading checkout-heading"><div><span class="eyebrow">Stap 3</span><h2>Controleer en verstuur</h2></div><p>Na je klik op de bevestigingsmail is de reservering definitief. Wij leggen het voor je klaar.</p></div>
       <div class="checkout-grid">
-        <div class="checkout-card"><h3>Jouw selectie</h3><div id="selection-summary" class="selection-summary"></div><p class="quiet">Het materiaal wordt pas voor je gereserveerd nadat je de link in de e-mail hebt aangeklikt.</p></div>
+        <div class="checkout-card"><h3>Je aanvraag</h3><div id="selection-summary" class="selection-summary"></div><p class="quiet">Het materiaal wordt pas voor je gereserveerd nadat je de link in de e-mail hebt aangeklikt.</p></div>
         <form id="request-form" class="checkout-card">
           <h3>Jouw gegevens</h3>
           <label>Naam <input id="name-input" name="name" autocomplete="name" required placeholder="Voor- en achternaam"></label>

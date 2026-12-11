@@ -1,4 +1,4 @@
-import {handle,json,body,staffAccount,db,rpc,sendEmail,fail,dutchDate,period,itemList,randomToken,hash,itemsText,origin} from '../../lib/index.js';
+import {handle,json,body,staffAccount,unitNumber,needsTablet,db,rpc,sendEmail,fail,dutchDate,period,itemList,randomToken,hash,itemsText,origin} from '../../lib/index.js';
 import crypto from 'node:crypto';
 import {sendSmtp} from '../../lib/smtp.js';
 const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail','reassign','ack_unit_issue','ack_closure'];
@@ -6,10 +6,14 @@ const UNIT_ACTIONS={unit_update:'update',unit_add:'add',unit_delete:'delete'};
 const SIGNATURE='\n\nGroet,\niXperium Sport en Bewegen';
 
 async function productNames(){
-  const rows=await db('catalog_products',{query:'select=id,name'});
-  return new Map(rows.map(p=>[p.id,p.name]));
+  const rows=await db('catalog_products',{query:'select=id,name,tablet_mode'});
+  const names=new Map(rows.map(p=>[p.id,p.name]));
+  names.modes=new Map(rows.map(p=>[p.id,p.tablet_mode]));
+  return names;
 }
-function itemText(items,names){ return (items||[]).map(i=>`${i.quantity}× ${names.get(i.product_id)||i.product_id}`).join(', '); }
+function itemText(items,names){
+  return (items||[]).map(i=>`- ${i.quantity}× ${names.get(i.product_id)||i.product_id}${needsTablet(names.modes?.get(i.product_id),i.optional_tablet)?' + iPad':''}${i.unit_codes&&i.unit_codes.length?` (${i.unit_codes.map(unitNumber).join(', ')})`:''}`).join('\n');
+}
 
 export default handle(async(req,res)=>{
   const me=await staffAccount(req), staff=me.email;
@@ -86,10 +90,11 @@ export default handle(async(req,res)=>{
   // Exemplaar niet inzetbaar: zelfde reservering, ander exemplaar kiezen (lener merkt er niets van).
   if(input.action==='reassign'){
     const full=await db('loan_requests',{query:`select=id,pickup_at,return_at,status&id=eq.${request.id}`});
-    const items=await db('loan_request_items',{query:`select=product_id,quantity&request_id=eq.${request.id}`});
-    if(items.length!==1 || full[0].status==='issued') fail(409,'Kies hier via Wijzigen zelf een oplossing.');
+    const items=await db('loan_request_items',{query:`select=product_id,quantity,optional_tablet&request_id=eq.${request.id}`});
+    if(!items.length || full[0].status==='issued') fail(409,'Kies hier via Wijzigen zelf een oplossing.');
+    // Zonder vaste exemplaarkeuze opnieuw kiezen, zodat het niet-inzetbare exemplaar wordt vervangen.
     let result;
-    try { result=await rpc('staff_modify_request',{p_request_id:request.id,p_product:items[0].product_id,p_quantity:items[0].quantity,p_start:full[0].pickup_at,p_end:full[0].return_at,p_staff:staff}); }
+    try { result=await rpc('staff_modify_request_items',{p_request_id:request.id,p_items:items.map(i=>({product_id:i.product_id,quantity:i.quantity,optional_tablet:i.optional_tablet})),p_start:full[0].pickup_at,p_end:full[0].return_at,p_staff:staff}); }
     catch(error){ fail(409,'Er is in deze periode geen ander inzetbaar exemplaar vrij. Wijzig het moment of laat het staan.'); }
     return json(res,200,{units_changed:result.units_changed});
   }
@@ -103,19 +108,19 @@ export default handle(async(req,res)=>{
     return json(res,200,{ok:true});
   }
 
-  // Wijzigen van product, aantal en/of ophaal- en inlevermoment.
+  // Wijzigen van de regels (producten, aantallen, tablet, exemplaren) en/of ophaal- en inlevermoment.
   if(input.action==='modify'){
     const start=new Date(input.start), end=new Date(input.end);
     if(!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end<=start) fail(400,'Kies een geldig ophaal- en inlevermoment.');
-    const quantity=Number(input.quantity);
+    // Meegegeven reserveringen: regels liggen vast, dus geen regellijst nodig.
+    const items=Array.isArray(input.items)&&input.items.length?itemList(input.items):[];
     let result;
-    try { result=await rpc('staff_modify_request',{p_request_id:request.id,p_product:String(input.product_id||''),p_quantity:Number.isInteger(quantity)?quantity:null,p_start:start.toISOString(),p_end:end.toISOString(),p_staff:staff,p_tablet:typeof input.tablet==='boolean'?input.tablet:null}); }
+    try { result=await rpc('staff_modify_request_items',{p_request_id:request.id,p_items:items,p_start:start.toISOString(),p_end:end.toISOString(),p_staff:staff}); }
     catch(error){ fail(409,'Wijzigen lukt niet: in deze periode zijn niet genoeg exemplaren vrij, of de reservering kan niet meer worden aangepast.'); }
     const names=await productNames();
     const lines=[];
     const oldItems=itemText(result.old.items,names), newItems=itemText(result.new.items,names);
-    if(oldItems!==newItems) lines.push(`Materiaal: ${newItems} (was ${oldItems})`); else lines.push(`Materiaal: ${newItems}`);
-    if(result.old_tablet!==result.new_tablet) lines.push(result.new_tablet?'Er gaat nu een iPad mee.':'Er gaat geen iPad meer mee; je gebruikt je eigen telefoon of tablet.');
+    if(oldItems!==newItems) lines.push(`Materiaal:\n${newItems}\n\nDat was:\n${oldItems}\n`); else lines.push(`Materiaal:\n${newItems}\n`);
     const samePickup=new Date(result.old.pickup_at).getTime()===new Date(result.new.pickup_at).getTime();
     const sameReturn=new Date(result.old.return_at).getTime()===new Date(result.new.return_at).getTime();
     lines.push(`Ophalen: ${dutchDate(result.new.pickup_at)}${samePickup?'':` (was ${dutchDate(result.old.pickup_at)})`}`);
@@ -152,7 +157,7 @@ async function createForBorrower(req,res,staff,input){
   if(name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email)) fail(400,'Vul de naam en het HAN-e-mailadres van de lener in.');
   const code='IX-'+crypto.randomBytes(5).toString('hex').toUpperCase();
   const verify=randomToken(), personal=randomToken();
-  try { await rpc('pilot_create_request',{p_code:code,p_name:name,p_email:email,p_start:start,p_end:end,p_quantity:items[0].quantity,p_product:items[0].product_id,p_optional_tablet:items[0].optional_tablet,p_unit_codes:items[0].unit_codes||null,p_verify_hash:hash(verify),p_verify_expires_at:new Date(Date.now()+3600000).toISOString()}); }
+  try { await rpc('pilot_create_request_items',{p_code:code,p_name:name,p_email:email,p_start:start,p_end:end,p_items:items,p_verify_hash:hash(verify),p_verify_expires_at:new Date(Date.now()+3600000).toISOString()}); }
   catch(error){ fail(409,'Niet beschikbaar: er is in deze periode niet genoeg vrij (of de tablet ontbreekt).'); }
   let result;
   try { result=await rpc('reserve_verified_request',{p_verify_hash:hash(verify),p_personal_hash:hash(personal)}); }
@@ -168,7 +173,7 @@ async function createForBorrower(req,res,staff,input){
       mailed=true;
     } catch(error){ console.error('Bevestigingsmail mislukt:',code); }
   }
-  json(res,200,{id:code,status:'confirmed',mailed,what});
+  json(res,200,{id:code,status:'confirmed',mailed,what:await itemsText(result.request_id,true)});
 }
 
 // Beheeraccounts: toevoegen (met uitnodigingsmail), rol of naam wijzigen, uitnodiging opnieuw sturen, verwijderen.

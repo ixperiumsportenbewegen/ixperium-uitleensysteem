@@ -106,10 +106,12 @@
   }
   function showView(view) {
     viewIds.forEach(function (id) { el(id + "-view").classList.toggle("hidden", id !== view); });
-    document.querySelectorAll(".nav-button").forEach(function (button) { button.classList.toggle("active", button.dataset.view === view || (button.dataset.view === "catalog" && ["detail", "availability", "loan"].indexOf(view) !== -1)); });
+    document.querySelectorAll(".nav-button").forEach(function (button) { button.classList.toggle("active", button.dataset.view === view || (button.dataset.view === "catalog" && ["detail", "availability"].indexOf(view) !== -1)); });
     window.scrollTo(0, 0);
     if (view === "staff") loadStaff();
     if (view === "availability") loadCalendar();
+    if (view === "loan") { applyCatalogPeriod(); renderProducts(); loadAvailability(); }
+    if (view === "catalog" && products.length) renderCatalog();
   }
   function productById(id) { return products.find(function (product) { return product.id === id; }); }
   function tabletName(product) { var n = (product && product.tablet_name) || "iPad"; return n === "iPad" ? "iXperium-iPad" : n; }
@@ -135,6 +137,44 @@
       if (units.length) item.units = units.slice();
       return item;
     });
+  }
+
+  // Winkelmandje: bewaard in de browser, zodat het blijft staan als je verder kijkt of de pagina sluit.
+  var CART_KEY = "ixperium-mandje", MAX_LINES = 10, MAX_UNITS = 20, lineStatus = {};
+  function saveCart() {
+    try { window.localStorage.setItem(CART_KEY, JSON.stringify(selected)); } catch (error) { /* privé-venster: alleen in geheugen */ }
+    var count = selectedItems().reduce(function (n, i) { return n + i.quantity; }, 0);
+    el("cart-count").textContent = count;
+    el("cart-nav").classList.toggle("has-items", count > 0);
+  }
+  function loadCart() {
+    try {
+      var raw = JSON.parse(window.localStorage.getItem(CART_KEY) || "{}");
+      Object.keys(raw).forEach(function (id) {
+        var p = productById(id), line = raw[id];
+        if (!p || !p.total || !line) return;
+        var units = Array.isArray(line.units) ? line.units.filter(function (c) { return p.units && p.units.some(function (u) { return u.code === c; }); }) : [];
+        selected[id] = {quantity: Math.max(1, Math.min(MAX_UNITS, Number(line.quantity) || 1)), tablet: !!line.tablet, units: units};
+        if (units.length) selected[id].quantity = units.length;
+      });
+    } catch (error) { selected = {}; }
+    saveCart();
+  }
+  function cartUnits() { return selectedItems().reduce(function (n, i) { return n + i.quantity; }, 0); }
+  function addToCart(id) {
+    var p = productById(id);
+    if (!p || !p.total) return false;
+    if (selected[id]) return true;
+    if (Object.keys(selected).length >= MAX_LINES) { window.alert("Je kunt maximaal " + MAX_LINES + " verschillende producten in één aanvraag zetten."); return false; }
+    if (cartUnits() >= MAX_UNITS) { window.alert("Je kunt maximaal " + MAX_UNITS + " stuks in één aanvraag zetten."); return false; }
+    selected[id] = {quantity: 1, tablet: p.tablet_mode === "optional", units: []};
+    saveCart();
+    return true;
+  }
+  // Heeft de lener in de catalogus al een periode gekozen, dan geldt die ook voor het mandje.
+  function applyCatalogPeriod() {
+    var chosen = catPeriod();
+    if (chosen) { el("start-input").value = chosen.start; el("end-input").value = chosen.end; }
   }
 
   function renderCategories() {
@@ -187,7 +227,7 @@
       return !only || (product.total && catAvail[product.id] && catAvail[product.id].free > 0);
     });
     el("catalog-grid").innerHTML = shown.length ? shown.map(function (product) {
-      return '<article class="product-card"><div class="product-image">' + productImage(product) + '</div><div class="product-body"><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3><p>' + esc(product.one_liner || product.description) + '</p>' + catBadge(product) + '<button type="button" class="small-button" data-open="' + esc(product.id) + '">Bekijk product →</button></div></article>';
+      return '<article class="product-card"><div class="product-image">' + productImage(product) + '</div><div class="product-body"><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3><p>' + esc(product.one_liner || product.description) + '</p>' + catBadge(product) + '<div class="card-actions"><button type="button" class="small-button" data-open="' + esc(product.id) + '">Bekijk product →</button>' + (product.total ? '<button type="button" class="small-button add-button' + (selected[product.id] ? " in-cart" : "") + '" data-add="' + esc(product.id) + '">' + (selected[product.id] ? "In mandje ✓" : "+ Mandje") + '</button>' : "") + '</div></div></article>';
     }).join("") : '<p class="quiet">Er is in deze periode niets vrij in deze categorie. Kies een andere periode of categorie.</p>';
   }
   function openProduct(id) {
@@ -196,7 +236,6 @@
     var chosen = catPeriod();
     if (chosen) { el("start-input").value = chosen.start; el("end-input").value = chosen.end; }
     currentProductId = id;
-    selected = {};
     availability = null;
     weekOffset = 0;
     var description = product.description;
@@ -205,45 +244,47 @@
     el("availability-product").innerHTML = '<div class="detail-layout"><div class="detail-image">' + productImage(product) + '</div><div class="detail-copy"><span class="product-category">' + esc(product.category) + '</span><h1>' + esc(product.name) + '</h1><p>' + esc(description) + '</p>' + education + unitOverview(product) + (tabletNote ? '<p class="tablet-note">' + esc(tabletNote) + '</p>' : "") + '</div></div>';
     var bookable = !!product.total;
     el("start-loan").disabled = !bookable;
-    el("start-loan").textContent = bookable ? "Vraag uitleen aan →" : "Online lenen volgt later";
+    el("start-loan").textContent = bookable ? (selected[id] ? "Al in je mandje · bekijk mandje →" : "In mandje en verder →") : "Online lenen volgt later";
     showView("availability");
   }
   function startLoan() {
     var current = productById(currentProductId);
     if (!current || !current.total) return;
-    if (!selected[currentProductId]) selected[currentProductId] = {quantity: 1, tablet: current.tablet_mode === "optional"};
-    availability = null;
-    renderProducts();
+    if (!addToCart(currentProductId)) return;
     showView("loan");
-    loadAvailability();
   }
   function renderProducts() {
-    var shown = products.filter(function (product) { return product.id === currentProductId; });
-    el("product-grid").innerHTML = shown.map(function (product) {
-      var inCart = selected[product.id];
-      var known = availability && availability[product.id] && availability[product.id].total !== null;
-      var free = known ? availability[product.id].free : 0;
-      var image = productImage(product);
+    var ids = Object.keys(selected).filter(function (id) { return productById(id); });
+    var units = cartUnits();
+    el("product-grid").innerHTML = ids.length ? ids.map(function (id) {
+      var product = productById(id), inCart = selected[id];
+      var known = availability && availability[id] && availability[id].total !== null;
+      var free = known ? availability[id].free : null;
+      var picked = inCart.units && inCart.units.length;
       var tablet = "";
-      if (inCart && product.kind === "software") tablet = '<div class="tablet-row">✓ Geschikte ' + esc(product.device_name || "apparaat") + ' inbegrepen</div>';
-      if (inCart && product.tablet_mode === "required") tablet = '<div class="tablet-row">✓ ' + esc(tabletName(product)) + ' gaat verplicht mee (app of licentie)</div>';
-      if (inCart && product.tablet_mode === "optional") tablet = '<label class="tablet-row"><input type="checkbox" data-optional="' + esc(product.id) + '" ' + (inCart.tablet ? "checked" : "") + '> <span>' + esc(tabletName(product)) + ' meenemen <small>Zet uit als je je eigen telefoon of tablet gebruikt.</small></span></label>';
-      return '<article class="product-card ' + (inCart ? "selected" : "") + '"><div class="product-image">' + image + '</div><div class="product-body"><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3><p>' + esc(product.description) + '</p><div class="product-footer"><span class="stock ' + (free < 1 ? "empty" : "") + '">' + (!known ? "Beschikbaarheid nog niet bekend" : (esc(free) + ' vrij van ' + esc(product.total))) + '</span><button type="button" class="small-button ' + (inCart ? "selected" : "") + '" data-select="' + esc(product.id) + '" ' + (!inCart && free < 1 ? "disabled" : "") + '>' + (inCart ? "Gekozen ✓" : "Voeg toe +") + '</button></div>' + (inCart ? '<div class="quantity-row">Aantal <button type="button" data-minus="' + esc(product.id) + '" aria-label="Minder ' + esc(product.name) + '" ' + (inCart.units && inCart.units.length ? "disabled" : "") + '>−</button><strong>' + inCart.quantity + '×</strong><button type="button" data-plus="' + esc(product.id) + '" aria-label="Meer ' + esc(product.name) + '" ' + (inCart.quantity >= free || (inCart.units && inCart.units.length) ? "disabled" : "") + '>+</button></div>' : "") + tablet + '</div></article>';
-    }).join("");
+      if (product.kind === "software") tablet = '<div class="tablet-row">✓ Geschikte ' + esc(product.device_name || "apparaat") + ' inbegrepen</div>';
+      if (product.tablet_mode === "required") tablet = '<div class="tablet-row">✓ ' + esc(tabletName(product)) + ' gaat verplicht mee (app of licentie)</div>';
+      if (product.tablet_mode === "optional") tablet = '<label class="tablet-row"><input type="checkbox" data-optional="' + esc(id) + '" ' + (inCart.tablet ? "checked" : "") + '> <span>' + esc(tabletName(product)) + ' meenemen <small>Zet uit als je je eigen telefoon of tablet gebruikt.</small></span></label>';
+      var st = lineStatus[id];
+      var badge = st === false ? '<span class="avail-badge no">Niet vrij in deze periode</span>' : (st === "combo" ? '<span class="avail-badge no">Niet genoeg tablets voor alles samen</span>' : (known ? '<span class="avail-badge ' + (free > 0 ? "ok" : "no") + '">' + free + ' van ' + availability[id].total + ' vrij</span>' : ""));
+      return '<article class="cart-row' + (st === false || st === "combo" ? " problem" : "") + '"><div class="cart-image">' + productImage(product) + '</div><div class="cart-body"><div class="cart-head"><div><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3></div>' + badge + '</div>' +
+        '<div class="quantity-row">Aantal <button type="button" data-minus="' + esc(id) + '" aria-label="Minder ' + esc(product.name) + '" ' + (picked || inCart.quantity <= 1 ? "disabled" : "") + '>−</button><strong>' + inCart.quantity + '×</strong><button type="button" data-plus="' + esc(id) + '" aria-label="Meer ' + esc(product.name) + '" ' + (picked || units >= MAX_UNITS || inCart.quantity >= (product.total || 1) || (known && inCart.quantity >= free) ? "disabled" : "") + '>+</button><button type="button" class="link-button remove-line" data-remove="' + esc(id) + '">Verwijderen</button></div>' +
+        tablet + unitPicker(product, inCart) + '</div></article>';
+    }).join("") : '<div class="cart-empty"><p>Je mandje is nog leeg.</p><button type="button" class="primary-button" data-view-catalog>Bekijk de materialen →</button></div>';
+    saveCart();
     renderSummary();
   }
   function renderSummary() {
     var items = selectedItems();
     if (!items.length) {
-      el("selection-summary").innerHTML = '<p class="quiet">Je hebt nog geen materiaal gekozen. Kies hierboven één of meer producten.</p>';
+      el("selection-summary").innerHTML = '<p class="quiet">Je mandje is leeg. Voeg eerst materiaal toe.</p>';
       return;
     }
     el("selection-summary").innerHTML = items.map(function (item) {
       var product = productById(item.product_id);
       var note = product.kind === "software" ? "Inclusief geschikte " + (product.device_name || "apparaat") : (product.tablet_mode === "required" ? "Inclusief " + tabletName(product) + " (verplicht)" : (product.tablet_mode === "optional" ? (item.tablet ? "Inclusief " + tabletName(product) : "Zonder tablet, eigen apparaat") : ""));
-      var toggle = product.tablet_mode === "optional" ? '<label class="tablet-row summary-tablet"><input type="checkbox" data-optional="' + esc(product.id) + '" ' + (item.tablet ? "checked" : "") + '> <span>' + esc(tabletName(product)) + ' meenemen <small>Zet uit als je je eigen telefoon of tablet gebruikt.</small></span></label>' : "";
       if (item.units) note = (note ? note + " · " : "") + "Gekozen: " + item.units.map(unitLabel).join(", ");
-      return '<div class="selection-row"><div><strong>' + esc(product.name) + '</strong>' + (note ? '<small>' + esc(note) + '</small>' : "") + '</div><strong>' + item.quantity + '×</strong></div>' + toggle + unitPicker(product, selected[item.product_id]);
+      return '<div class="selection-row"><div><strong>' + esc(product.name) + '</strong>' + (note ? '<small>' + esc(note) + '</small>' : "") + '</div><strong>' + item.quantity + '×</strong></div>';
     }).join("") + '<p class="selection-period"><strong>Ophalen:</strong> ' + esc(dateLabel(el("start-input").value)) + '<br><strong>Inleveren:</strong> ' + esc(dateLabel(el("end-input").value)) + '</p>';
   }
   async function loadCalendar() {
@@ -301,11 +342,14 @@
       availability = data.availability;
       renderProducts();
       var items = selectedItems();
-      if (!items.length) { el("exact-availability").textContent = "Kies ten minste één materiaal."; return; }
+      lineStatus = {};
+      if (!items.length) { renderProducts(); el("exact-availability").textContent = "Je mandje is leeg. Voeg eerst materiaal toe."; el("exact-availability").classList.add("unavailable"); return; }
       var check = await post("/api/availability", {start: utcInput(start), end: utcInput(end), items: items});
       if (request !== availabilityRequest) return;
       exactAvailable = check.available;
-      el("exact-availability").textContent = check.available ? "Vrij voor deze periode. Na je klik op de bevestigingsmail is de reservering definitief." : (check.without_tablet ? "Het materiaal is vrij, maar er is in deze periode geen " + tabletName(productById(currentProductId)) + " beschikbaar. Zet de " + tabletName(productById(currentProductId)) + " uit als je je eigen telefoon of tablet gebruikt, of kies een andere periode." : check.tablet_missing ? "Het materiaal is vrij, maar de bijbehorende " + tabletName(productById(currentProductId)) + " is in deze periode al uitgeleend. Zonder die tablet kan het niet mee; kies een andere periode." : "Deze combinatie is niet volledig vrij. Kies een andere periode of pas je selectie aan.");
+      (check.lines || []).forEach(function (l) { lineStatus[l.product_id] = l.combined ? "combo" : l.ok; });
+      renderProducts();
+      el("exact-availability").textContent = check.available ? (items.length > 1 ? "Alles in je mandje is vrij voor deze periode." : "Vrij voor deze periode.") + " Na je klik op de bevestigingsmail is de reservering definitief." : cartProblem(items, check);
       el("exact-availability").classList.toggle("unavailable", !check.available);
       el("request-form").querySelector("button[type=submit]").disabled = !check.available;
     } catch (error) {
@@ -317,6 +361,18 @@
     }
   }
 
+  function cartProblem(items, check) {
+    var lines = check.lines || [];
+    var first = productById(items[0].product_id);
+    if (items.length === 1) {
+      if (check.without_tablet) return "Het materiaal is vrij, maar er is in deze periode geen " + tabletName(first) + " beschikbaar. Zet de " + tabletName(first) + " uit als je je eigen telefoon of tablet gebruikt, of kies een andere periode.";
+      if (check.tablet_missing) return "Het materiaal is vrij, maar de bijbehorende " + tabletName(first) + " is in deze periode al uitgeleend. Zonder die tablet kan het niet mee; kies een andere periode.";
+      return "Dit is niet (in dit aantal) vrij in deze periode. Kies een andere periode of pas het aantal aan.";
+    }
+    if (lines.length && lines.every(function (l) { return l.combined; })) return "Elk product is los vrij, maar er zijn niet genoeg tablets voor alles tegelijk. Zet bij een product de iPad uit, haal iets uit je mandje of kies een andere periode.";
+    var bad = lines.filter(function (l) { return !l.ok; }).map(function (l) { var p = productById(l.product_id); return (p ? p.name : l.product_id) + (l.without_tablet ? " (wel zonder iPad)" : (l.tablet_missing ? " (tablet bezet)" : "")); });
+    return "Niet alles is vrij in deze periode: " + bad.join(", ") + ". Pas het aantal aan, haal het uit je mandje of kies een andere periode. We reserveren alleen als alles tegelijk vrij is.";
+  }
   async function submitRequest(event) {
     event.preventDefault();
     var items = selectedItems();
@@ -327,14 +383,21 @@
     showFeedback("request-feedback", "Aanvraag wordt klaargezet…");
     try {
       var check = await post("/api/availability", {start: utcInput(el("start-input").value), end: utcInput(el("end-input").value), items: items});
-      if (!check.available) throw new Error("De combinatie is intussen niet meer vrij. Kies een andere periode.");
+      if (!check.available) throw new Error("Niet alles in je mandje is intussen nog vrij. Controleer je mandje of kies een andere periode.");
       var data = await post("/api/request", {
         name: el("name-input").value, email: el("email-input").value, purpose: el("purpose-input").value,
         start: utcInput(el("start-input").value), end: utcInput(el("end-input").value), items: items
       });
+      selected = {}; lineStatus = {};
+      renderProducts();
+      exactAvailable = false;
+      el("exact-availability").textContent = "Je aanvraag " + data.id + " is verstuurd. Je mandje is weer leeg.";
+      el("exact-availability").classList.remove("unavailable");
       showFeedback("request-feedback", data.message);
+      button.disabled = true;
+      return;
     } catch (error) { showFeedback("request-feedback", error.message, true); }
-    finally { button.disabled = false; }
+    button.disabled = false;
   }
 
   async function showStatus() {
@@ -356,7 +419,7 @@
         cancelled: "Je hebt deze reservering geannuleerd.",
         unavailable: "De gevraagde periode was helaas niet meer vrij."
       }[req.status] || "";
-      el("status-content").innerHTML = '<span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span><h2>Reservering ' + esc(req.id) + '</h2><p>Voor ' + esc(req.name) + '. ' + esc(explain) + '</p><div class="status-detail"><div><small>Ophalen</small><strong>' + esc(dateLabel(req.start)) + '</strong></div><div><small>Inleveren</small><strong>' + esc(dateLabel(req.end)) + '</strong></div></div><h3>Materialen</h3><ul>' + req.items.map(function (item) { return '<li>' + item.quantity + '× ' + esc(item.name) + (item.tablet ? " + iXperium-iPad" : "") + '</li>'; }).join("") + '</ul>' + units + '<p class="quiet">Ophalen en terugbrengen gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur.</p><div class="status-actions">' + actions + '</div><p id="status-feedback" class="feedback" role="status"></p>';
+      el("status-content").innerHTML = '<span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span><h2>Reservering ' + esc(req.id) + '</h2><p>Voor ' + esc(req.name) + '. ' + esc(explain) + '</p><div class="status-detail"><div><small>Ophalen</small><strong>' + esc(dateLabel(req.start)) + '</strong></div><div><small>Inleveren</small><strong>' + esc(dateLabel(req.end)) + '</strong></div></div><h3>Materialen</h3><ul>' + req.items.map(function (item) { return '<li>' + item.quantity + '× ' + esc(item.name) + (item.tablet ? " + iXperium-iPad" : "") + (item.units && item.units.length ? " (" + esc(item.units.map(unitLabel).join(", ")) + ")" : "") + '</li>'; }).join("") + '</ul>' + units + '<p class="quiet">Ophalen en terugbrengen gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur.</p><div class="status-actions">' + actions + '</div><p id="status-feedback" class="feedback" role="status"></p>';
     } catch (error) { el("status-content").textContent = error.message; }
   }
   async function statusAction(action) {
@@ -445,17 +508,90 @@
     var p = ((staffData && staffData.products) || []).find(function (x) { return x.id === id; });
     return p ? p.tablet_mode : "none";
   }
+  // Regels (producten) bewerken bij Wijzigen en Reservering plaatsen: product, aantal, iPad en eventueel exemplaren.
+  function staffProducts() { return (staffData && staffData.products) || []; }
+  function lineRowHtml(line, index, opts) {
+    var list = staffProducts();
+    if (line.product_id && !list.some(function (p) { return p.id === line.product_id; })) list = list.concat([{id: line.product_id, name: line.name || line.product_id}]);
+    var product = list.find(function (p) { return p.id === line.product_id; }) || {};
+    var dis = opts.disabled ? " disabled" : "";
+    var options = list.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === line.product_id ? " selected" : "") + '>' + esc(p.name) + (p.total ? " (" + p.total + " in totaal)" : "") + '</option>'; }).join("");
+    var units = line.units || [];
+    var mode = product.tablet_mode || "none";
+    var tablet = mode === "optional" ? '<label class="tablet-edit"><input name="lt" type="checkbox"' + (line.tablet ? " checked" : "") + dis + '> iPad meegeven</label>' : (mode === "required" ? '<p class="quiet line-note">Tablet gaat verplicht mee.</p>' : "");
+    var busy = (opts.busy && opts.busy[line.product_id]) || [], own = opts.own || [];
+    var picker = product.units && !opts.disabled ? '<details class="line-units"' + (units.length ? " open" : "") + '><summary>Specifiek exemplaar kiezen' + (units.length ? " (" + units.length + ")" : "") + '</summary><div class="unit-picker new-units">' + product.units.map(function (u) {
+      var isBusy = busy.indexOf(u.code) >= 0 && own.indexOf(u.code) < 0, on = units.indexOf(u.code) >= 0;
+      return '<label class="unit-option' + (isBusy ? " busy" : "") + '"><input type="checkbox" name="lu" value="' + esc(u.code) + '"' + (on ? " checked" : "") + (isBusy && !on ? " disabled" : "") + '> <span><b>' + esc(u.code) + '</b>' + (isBusy ? ' <em>bezet</em>' : "") + '<small>' + esc(u.apps || "Geen extra apps of licenties") + '</small></span></label>';
+    }).join("") + '</div></details>' : "";
+    return '<div class="line-row" data-line="' + index + '"><label>Product <select name="lp"' + dis + '>' + options + '</select></label>' +
+      '<label class="line-qty">Aantal <input name="lq" type="number" min="1" max="20" value="' + esc(units.length || line.quantity || 1) + '"' + (units.length ? " disabled" : dis) + '></label>' +
+      (opts.disabled ? "" : '<button type="button" class="link-button remove-line" data-line-remove="' + index + '"' + (opts.count < 2 ? " hidden" : "") + '>Verwijderen</button>') +
+      '<div class="line-extra">' + tablet + picker + '</div></div>';
+  }
+  function linesHtml(lines, opts) {
+    opts.count = lines.length;
+    return lines.map(function (l, i) { return lineRowHtml(l, i, opts); }).join("") + (opts.disabled ? "" : '<button type="button" class="secondary-button line-add" data-line-add>+ Product toevoegen</button>');
+  }
+  function readLines(box) {
+    return Array.prototype.map.call(box.querySelectorAll("[data-line]"), function (row) {
+      var units = Array.prototype.map.call(row.querySelectorAll("input[name=lu]:checked"), function (i) { return i.value; });
+      var t = row.querySelector("input[name=lt]");
+      return {product_id: row.querySelector("select[name=lp]").value, quantity: units.length || Number(row.querySelector("input[name=lq]").value) || 1, tablet: t ? t.checked : false, units: units};
+    });
+  }
+  function lineItems(box) {
+    var lines = readLines(box), seen = {};
+    for (var i = 0; i < lines.length; i++) {
+      if (seen[lines[i].product_id]) throw new Error("Elk product mag maar één keer voorkomen. Pas liever het aantal aan.");
+      seen[lines[i].product_id] = true;
+    }
+    return lines.map(function (l) {
+      var item = {product_id: l.product_id, quantity: l.quantity, tablet: productMode(l.product_id) === "optional" && l.tablet};
+      if (l.units.length) item.units = l.units;
+      return item;
+    });
+  }
+  // Eén keer per container: wijzigingen in de regels opnieuw tekenen (bijv. ander product = andere iPad-keuze).
+  function bindLineEditor(root, optsFor) {
+    function redraw(box, lines) { box.innerHTML = linesHtml(lines, optsFor(box)); }
+    root.addEventListener("change", function (event) {
+      var box = event.target.closest("[data-lines]"); if (!box) return;
+      var row = event.target.closest("[data-line]"), lines = readLines(box);
+      if (event.target.name === "lp") { var l = lines[Number(row.dataset.line)]; l.units = []; l.tablet = productMode(l.product_id) === "optional"; redraw(box, lines); }
+      if (event.target.name === "lu") redraw(box, lines);
+    });
+    root.addEventListener("click", function (event) {
+      var box = event.target.closest("[data-lines]"); if (!box) return;
+      var lines = readLines(box);
+      if (event.target.closest("[data-line-add]")) {
+        var used = lines.map(function (l) { return l.product_id; });
+        var next = staffProducts().find(function (p) { return used.indexOf(p.id) < 0; });
+        if (!next) return staffToast("Alle producten staan al in deze reservering.", true);
+        if (lines.length >= 10) return staffToast("Maximaal 10 producten per reservering.", true);
+        lines.push({product_id: next.id, quantity: 1, tablet: next.tablet_mode === "optional", units: []});
+        redraw(box, lines);
+      }
+      var rm = event.target.closest("[data-line-remove]");
+      if (rm && lines.length > 1) { lines.splice(Number(rm.dataset.lineRemove), 1); redraw(box, lines); }
+    });
+  }
+  var editBusy = {};
+  async function loadEditBusy(req) {
+    editBusy = {};
+    try {
+      var data = await api("/api/availability?start=" + encodeURIComponent(new Date(req.start).toISOString()) + "&end=" + encodeURIComponent(new Date(req.end).toISOString()));
+      Object.keys(data.availability || {}).forEach(function (id) { editBusy[id] = data.availability[id].busy || []; });
+    } catch (error) { editBusy = {}; }
+    var box = document.querySelector('[data-edit-form="' + req.id + '"] [data-lines]');
+    if (box) box.innerHTML = linesHtml(readLines(box), {busy: editBusy, own: req.units.map(function (u) { return u.code; })});
+  }
   function editForm(req) {
     var issued = req.status === "issued";
-    var item = req.items[0] || {};
-    var products = (staffData && staffData.products) || [];
-    if (item.product_id && !products.some(function (p) { return p.id === item.product_id; })) products = products.concat([{id: item.product_id, name: item.name}]);
-    var options = products.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === item.product_id ? " selected" : "") + '>' + esc(p.name) + (p.total ? " (" + p.total + " in totaal)" : "") + '</option>'; }).join("");
+    var lines = req.items.map(function (i) { return {product_id: i.product_id, name: i.name, quantity: i.quantity, tablet: i.optional, units: i.units || []}; });
     return '<form class="edit-form" data-edit-form="' + esc(req.id) + '">' +
       (issued ? '<p class="quiet">Deze reservering is al meegegeven. Je kunt alleen het inlevermoment aanpassen.</p>' : "") +
-      '<label>Product <select name="product" ' + (issued ? "disabled" : "") + '>' + options + '</select></label>' +
-      '<label>Aantal <input name="quantity" type="number" min="1" max="20" value="' + esc(item.quantity || 1) + '" ' + (issued ? "disabled" : "") + '></label>' +
-      '<label class="tablet-edit' + (productMode(item.product_id) === "optional" ? "" : " hidden") + '" data-tablet-edit><input name="tablet" type="checkbox" ' + (item.tablet ? "checked" : "") + ' ' + (issued ? "disabled" : "") + '> iPad meegeven</label>' +
+      '<div class="line-editor span-2" data-lines>' + linesHtml(lines, {disabled: issued, busy: editBusy, own: req.units.map(function (u) { return u.code; })}) + '</div>' +
       '<label>Ophalen <input name="start" type="datetime-local" value="' + esc(amsInput(req.start)) + '" ' + (issued ? "disabled" : "") + '></label>' +
       '<label>Inleveren <input name="end" type="datetime-local" value="' + esc(amsInput(req.end)) + '"></label>' +
       '<div class="edit-buttons"><button type="submit" class="primary-button">Wijziging opslaan</button><button type="button" class="secondary-button" data-edit-cancel>Annuleren</button></div></form>';
@@ -468,45 +604,21 @@
   }
   // Beheer plaatst zelf een reservering voor een lener (live of per mail gevraagd).
   function newBookingForm() {
-    var products = (staffData && staffData.products) || [];
+    var products = staffProducts();
     var day = nextWorkday(todayKey());
-    var options = products.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + (p.total ? " (" + p.total + " in totaal)" : "") + '</option>'; }).join("");
-    return '<form id="new-booking-form" class="edit-form new-booking"><h3>Reservering plaatsen voor een lener</h3><p class="quiet">De lener hoeft niets te bevestigen. De reservering komt direct bij Klaarleggen en werkt verder hetzelfde als een eigen aanvraag.</p>' +
+    var first = products[0] || {};
+    return '<form id="new-booking-form" class="edit-form new-booking"><h3>Reservering plaatsen voor een lener</h3><p class="quiet">De lener hoeft niets te bevestigen. De reservering komt direct bij Klaarleggen en werkt verder hetzelfde als een eigen aanvraag. Je kunt meerdere producten in één reservering zetten.</p>' +
       '<label>Naam lener <input name="name" required maxlength="120" autocomplete="off"></label>' +
       '<label>HAN-e-mailadres <input name="email" type="email" required placeholder="naam@han.nl of @student.han.nl" autocomplete="off"></label>' +
       '<label class="span-2">Opleiding of doel <small>(optioneel)</small><input name="purpose" maxlength="200" placeholder="Bijv. ALO jaar 2, minor, open dag" autocomplete="off"></label>' +
-      '<label>Product <select name="product">' + options + '</select></label>' +
-      '<label>Aantal <input name="quantity" type="number" min="1" max="20" value="1"></label>' +
-      '<label class="tablet-edit" data-new-tablet><input name="tablet" type="checkbox" checked> iPad meegeven</label><p class="quiet hidden" data-new-tablet-note></p>' +
-      '<div class="unit-picker new-units hidden" data-new-units></div>' +
       '<label>Ophalen <input name="start" type="datetime-local" value="' + esc(day) + 'T10:00"></label>' +
       '<label>Inleveren <input name="end" type="datetime-local" value="' + esc(nextWorkday(day)) + 'T10:00"></label>' +
-      '<label class="tablet-edit"><input name="mail" type="checkbox" checked> Bevestigingsmail met persoonlijke link naar de lener sturen</label>' +
+      '<div class="line-editor span-2" data-lines>' + linesHtml([{product_id: first.id, quantity: 1, tablet: first.tablet_mode === "optional", units: []}], {busy: newBusy, own: []}) + '</div>' +
+      '<label class="tablet-edit span-2"><input name="mail" type="checkbox" checked> Bevestigingsmail met persoonlijke link naar de lener sturen</label>' +
       '<div class="edit-buttons"><button type="submit" class="primary-button">Reservering plaatsen</button><button type="button" class="secondary-button" data-new-cancel>Annuleren</button></div></form>';
   }
-  function syncNewTablet(form) {
-    var mode = productMode(form.elements.product.value);
-    form.querySelector("[data-new-tablet]").classList.toggle("hidden", mode !== "optional");
-    var note = form.querySelector("[data-new-tablet-note]");
-    note.classList.toggle("hidden", mode !== "required");
-    note.textContent = mode === "required" ? "Bij dit product gaat verplicht een tablet mee; die reserveren we automatisch." : "";
-  }
-  // Specifiek exemplaar kiezen bij een product met meerdere exemplaren; bezet in de gekozen periode = uitgegrijsd.
+  // Bezette exemplaren in de gekozen periode (voor de exemplaarkeuze); bezet = uitgegrijsd.
   var newBusy = {};
-  function renderNewUnits(form) {
-    var box = form.querySelector("[data-new-units]");
-    var product = ((staffData && staffData.products) || []).find(function (p) { return p.id === form.elements.product.value; });
-    if (!product || !product.units) { box.classList.add("hidden"); box.innerHTML = ""; form.elements.quantity.disabled = false; return; }
-    var chosen = Array.prototype.map.call(box.querySelectorAll("input:checked"), function (i) { return i.value; });
-    var busy = newBusy[product.id] || [];
-    box.innerHTML = '<strong>Specifiek exemplaar <small>(optioneel)</small></strong><small>Zonder keuze kiest het systeem een vrij exemplaar.</small>' + product.units.map(function (u) {
-      var isBusy = busy.indexOf(u.code) >= 0, on = chosen.indexOf(u.code) >= 0;
-      return '<label class="unit-option' + (isBusy ? " busy" : "") + '"><input type="checkbox" value="' + esc(u.code) + '" ' + (on ? "checked" : "") + ' ' + (isBusy && !on ? "disabled" : "") + '> <span><b>' + esc(u.code) + '</b>' + (isBusy ? ' <em>bezet</em>' : "") + '<small>' + esc(u.apps || "Geen extra apps of licenties") + '</small></span></label>';
-    }).join("");
-    box.classList.remove("hidden");
-    form.elements.quantity.disabled = chosen.length > 0;
-    if (chosen.length) form.elements.quantity.value = chosen.length;
-  }
   async function loadNewBusy(form) {
     var start = form.elements.start.value, end = form.elements.end.value;
     newBusy = {};
@@ -516,7 +628,8 @@
         Object.keys(data.availability || {}).forEach(function (id) { newBusy[id] = data.availability[id].busy || []; });
       } catch (error) { newBusy = {}; }
     }
-    renderNewUnits(form);
+    var box = form.querySelector("[data-lines]");
+    box.innerHTML = linesHtml(readLines(box), {busy: newBusy, own: []});
   }
   function openNewBooking() {
     var box = el("staff-new");
@@ -524,11 +637,8 @@
     box.innerHTML = newBookingForm();
     box.classList.remove("hidden");
     var form = el("new-booking-form");
-    syncNewTablet(form);
-    form.elements.product.addEventListener("change", function () { syncNewTablet(form); form.querySelector("[data-new-units]").innerHTML = ""; renderNewUnits(form); });
     form.elements.start.addEventListener("change", function () { loadNewBusy(form); });
     form.elements.end.addEventListener("change", function () { loadNewBusy(form); });
-    form.querySelector("[data-new-units]").addEventListener("change", function () { renderNewUnits(form); });
     loadNewBusy(form);
     form.querySelector("[data-new-cancel]").addEventListener("click", function () { box.classList.add("hidden"); box.innerHTML = ""; });
     form.addEventListener("submit", function (event) { event.preventDefault(); submitNewBooking(form); });
@@ -541,12 +651,9 @@
     var button = form.querySelector("button[type=submit]");
     button.disabled = true;
     try {
-      var mode = productMode(form.elements.product.value);
-      var units = Array.prototype.map.call(form.querySelectorAll("[data-new-units] input:checked"), function (i) { return i.value; });
-      var item = {product_id: form.elements.product.value, quantity: units.length || Number(form.elements.quantity.value), tablet: mode === "optional" && form.elements.tablet.checked};
-      if (units.length) item.units = units;
+      var items = lineItems(form.querySelector("[data-lines]"));
       var result = await post("/api/staff/request-action", {action: "create", name: form.elements.name.value, email: form.elements.email.value,
-        items: [item],
+        items: items,
         start: new Date(start).toISOString(), end: new Date(end).toISOString(), mail: form.elements.mail.checked, purpose: form.elements.purpose.value});
       el("staff-new").classList.add("hidden"); el("staff-new").innerHTML = "";
       staffToast("Reservering " + result.id + " geplaatst (" + result.what + ")." + (result.mailed ? " De lener heeft een bevestigingsmail gekregen." : ""));
@@ -745,9 +852,8 @@
     var button = form.querySelector("button[type=submit]");
     button.disabled = true;
     try {
-      var payload = {id: id, action: "modify", product_id: form.elements.product.value, quantity: Number(form.elements.quantity.value), start: new Date(start).toISOString(), end: new Date(end).toISOString()};
-      var chosenProduct = ((staffData && staffData.products) || []).find(function (p) { return p.id === payload.product_id; });
-      if (chosenProduct && chosenProduct.tablet_mode === "optional" && !form.elements.tablet.disabled) payload.tablet = form.elements.tablet.checked;
+      var payload = {id: id, action: "modify", start: new Date(start).toISOString(), end: new Date(end).toISOString()};
+      if (!req || req.status !== "issued") payload.items = lineItems(form.querySelector("[data-lines]"));
       var result = await post("/api/staff/request-action", payload);
       editingId = "";
       mailDraft = {id: id, subject: result.draft.subject, body: result.draft.body};
@@ -807,7 +913,7 @@
     document.title = (todo ? "(" + todo + ") " : "") + "Beheer · iXperium uitleen";
   }
   async function staffAction(id, action, button) {
-    if (action === "edit") { editingId = id; mailDraft = null; rerenderStaff(); return; }
+    if (action === "edit") { editingId = id; mailDraft = null; editBusy = {}; rerenderStaff(); var editReq = staffData.requests.find(function (r) { return r.id === id; }); if (editReq && editReq.status !== "issued") loadEditBusy(editReq); return; }
     var noteInput = document.querySelector('[data-note-for="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
     var note = noteInput ? noteInput.value.trim() : "";
     if (action === "reject" && !window.confirm("Reservering " + id + " annuleren? De lener krijgt hiervan een mail" + (note ? " met de reden." : ".") )) return;
@@ -1000,6 +1106,7 @@
     var data = await api("/api/bootstrap");
     products = data.products;
     CLOSURES = data.closures || [];
+    loadCart();
     renderCategories(); renderCatalog(); renderProducts();
   }
 
@@ -1015,7 +1122,11 @@
     el("cat-only").addEventListener("change", renderCatalog);
     el("cat-clear").addEventListener("click", function () { el("cat-start").value = ""; el("cat-end").value = ""; el("cat-only").checked = false; loadCatalogAvailability(); });
     el("catalog-period").addEventListener("submit", function (event) { event.preventDefault(); });
-    el("catalog-grid").addEventListener("click", function (event) { var button = event.target.closest("[data-open]"); if (button) openProduct(button.dataset.open); });
+    el("catalog-grid").addEventListener("click", function (event) {
+      var button = event.target.closest("[data-open]"); if (button) openProduct(button.dataset.open);
+      var add = event.target.closest("[data-add]");
+      if (add) { if (selected[add.dataset.add]) showView("loan"); else if (addToCart(add.dataset.add)) renderCatalog(); }
+    });
     el("week-prev").addEventListener("click", function () { if (weekOffset > 0) { weekOffset--; loadCalendar(); } });
     el("week-next").addEventListener("click", function () { weekOffset++; loadCalendar(); });
     el("start-loan").addEventListener("click", startLoan);
@@ -1029,12 +1140,13 @@
       startLoan();
     });
     el("product-grid").addEventListener("click", function (event) {
-      var select = event.target.closest("[data-select]");
+      var remove = event.target.closest("[data-remove]");
       var plus = event.target.closest("[data-plus]");
       var minus = event.target.closest("[data-minus]");
-      if (select) { var id = select.dataset.select; if (selected[id]) delete selected[id]; else selected[id] = {quantity: 1, tablet: false}; renderProducts(); loadAvailability(); }
-      if (plus) { var more = selected[plus.dataset.plus]; if (more) { more.quantity = Math.min(20, more.quantity + 1); renderProducts(); loadAvailability(); } }
-      if (minus) { var less = selected[minus.dataset.minus]; if (less) { less.quantity--; if (!less.quantity) delete selected[minus.dataset.minus]; renderProducts(); loadAvailability(); } }
+      if (event.target.closest("[data-view-catalog]")) { showView("catalog"); return; }
+      if (remove) { delete selected[remove.dataset.remove]; delete lineStatus[remove.dataset.remove]; renderProducts(); renderCatalog(); loadAvailability(); }
+      if (plus) { var more = selected[plus.dataset.plus]; if (more && cartUnits() < MAX_UNITS) { more.quantity = Math.min(MAX_UNITS, more.quantity + 1); renderProducts(); loadAvailability(); } }
+      if (minus) { var less = selected[minus.dataset.minus]; if (less && less.quantity > 1) { less.quantity--; renderProducts(); loadAvailability(); } }
     });
     function onTabletToggle(event) {
       if (event.target.matches("[data-optional]")) { selected[event.target.dataset.optional].tablet = event.target.checked; renderProducts(); loadAvailability(); }
@@ -1074,13 +1186,11 @@
       } catch (error) { showFeedback("reset-feedback", error.message, true); }
     });
     el("staff-requests").addEventListener("click", function (event) { var b = event.target.closest("[data-staff-action]"); if (b) staffAction(b.dataset.id, b.dataset.staffAction, b); });
-    el("staff-requests").addEventListener("change", function (event) {
-      if (!event.target.matches("select[name=product]")) return;
-      var form = event.target.closest("form"), label = form.querySelector("[data-tablet-edit]");
-      var optional = productMode(event.target.value) === "optional";
-      label.classList.toggle("hidden", !optional);
-      if (optional) form.elements.tablet.checked = true;
+    bindLineEditor(el("staff-requests"), function (box) {
+      var form = box.closest("[data-edit-form]"), req = form && staffData.requests.find(function (r) { return r.id === form.dataset.editForm; });
+      return {busy: editBusy, own: req ? req.units.map(function (u) { return u.code; }) : []};
     });
+    bindLineEditor(el("staff-new"), function () { return {busy: newBusy, own: []}; });
     el("staff-requests").addEventListener("submit", function (event) {
       event.preventDefault();
       if (event.target.dataset.editForm) submitEdit(event.target);
