@@ -1,7 +1,7 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { driveToken, exportXlsx, fileBytes, fileMetadata, imageFiles, sourceHash, GOOGLE_SHEET, type DriveFile } from './drive.ts';
 import { parseWorkbook } from './parse.ts';
-import { restoreMissing, writeUnit, type UnitOp } from './sheets.ts';
+import { restoreMissing, writeUnit, readCells, writeCells, type UnitOp } from './sheets.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -123,7 +123,17 @@ Deno.serve(async request => {
   if (request.headers.get('x-unit-change') === '1') return unitChange(request);
   if (!(await authorized(request.headers.get('x-sync-secret') || '')))
     return response({ error: 'Geen toegang.' }, 401);
-  const action = (await request.json().catch(() => ({})))?.action;
+  const input = await request.json().catch(() => ({}));
+  const action = input?.action;
+  if (action === 'read_cells' || action === 'write_cells') {
+    try {
+      const token = await driveToken(serviceAccount, true);
+      if (action === 'read_cells') return response({ state: 'ok', cells: await readCells(workbookId, token, input.ranges || []) });
+      return response({ state: 'ok', written: await writeCells(workbookId, token, input.cells || []) });
+    } catch (error) {
+      return response({ state: 'error', error: error instanceof Error ? error.message : String(error) }, 502);
+    }
+  }
   if (action === 'restore_missing') {
     // Eenmalig op verzoek: ontbrekende exemplaren als afgevoerd terugzetten in de spreadsheet.
     try {

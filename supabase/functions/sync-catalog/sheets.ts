@@ -65,3 +65,26 @@ export async function restoreMissing(fileId: string, token: string, units: Recor
   });
   return missing.map(u => u.code);
 }
+
+// Beheeracties op verzoek (alleen met het sync-geheim): losse cellen lezen of schrijven.
+const CELL = /^'?(Producten|Exemplaren|Categorieën|Tabletgeschiktheid)'?!([A-Z]{1,2}\d{1,4})(:[A-Z]{1,2}\d{1,4})?$/;
+function checkRange(value: string): string {
+  const m = String(value || '').match(CELL);
+  if (!m) throw new Error(`Ongeldig bereik: ${value}`);
+  return `'${m[1]}'!${m[2]}${m[3] || ''}`;
+}
+export async function readCells(fileId: string, token: string, ranges: string[]): Promise<Record<string, unknown>> {
+  const id = encodeURIComponent(fileId);
+  const out: Record<string, unknown> = {};
+  for (const r of ranges.slice(0, 20)) {
+    const data = await sheets(`${id}/values/${encodeURIComponent(checkRange(r))}?valueRenderOption=FORMATTED_VALUE`, token);
+    out[r] = data?.values || [];
+  }
+  return out;
+}
+export async function writeCells(fileId: string, token: string, cells: { range: string; value: string }[]): Promise<number> {
+  const id = encodeURIComponent(fileId);
+  const data = cells.slice(0, 20).map(c => ({ range: checkRange(c.range), values: [[String(c.value ?? '')]] }));
+  await sheets(`${id}/values:batchUpdate`, token, 'POST', { valueInputOption: 'USER_ENTERED', data });
+  return data.length;
+}
