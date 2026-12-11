@@ -108,6 +108,7 @@
     viewIds.forEach(function (id) { el(id + "-view").classList.toggle("hidden", id !== view); });
     document.querySelectorAll(".nav-button").forEach(function (button) { button.classList.toggle("active", button.dataset.view === view || (button.dataset.view === "catalog" && ["detail", "availability"].indexOf(view) !== -1)); });
     window.scrollTo(0, 0);
+    currentView = view; updateCartBar();
     if (view === "staff") loadStaff();
     if (view === "availability") loadCalendar();
     if (view === "loan") { applyCatalogPeriod(); renderProducts(); loadAvailability(); }
@@ -146,6 +147,15 @@
     var count = selectedItems().reduce(function (n, i) { return n + i.quantity; }, 0);
     el("cart-count").textContent = count;
     el("cart-nav").classList.toggle("has-items", count > 0);
+    updateCartBar();
+  }
+  // Zwevende balk onderin de catalogus: vanaf elk product snel naar je mandje.
+  var currentView = "catalog";
+  function updateCartBar() {
+    var bar = el("cart-bar"); if (!bar) return;
+    var lines = selectedItems(), count = lines.reduce(function (n, i) { return n + i.quantity; }, 0);
+    el("cart-bar-text").textContent = "Je mandje: " + lines.length + (lines.length === 1 ? " product" : " producten") + (count > lines.length ? " (" + count + " stuks)" : "");
+    bar.classList.toggle("hidden", !lines.length || ["catalog", "detail", "availability"].indexOf(currentView) < 0 || document.body.classList.contains("admin-route"));
   }
   function loadCart() {
     try {

@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#662a88">
   <title>iXperium Sport en Bewegen · Uitleensysteem</title>
   <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
-  <link rel="stylesheet" href="/styles.css?v=27">
-  <script defer src="/app.js?v=31"></script>
+  <link rel="stylesheet" href="/styles.css?v=28">
+  <script defer src="/app.js?v=32"></script>
 </head>
 <body>
   <header class="site-header">
@@ -18,7 +18,7 @@
     </a>
     <nav class="main-nav" aria-label="Hoofdnavigatie">
       <button type="button" data-view="catalog" class="nav-button active">Materialen lenen</button>
-      <button type="button" data-view="loan" id="cart-nav" class="nav-button cart-nav">Mandje <span id="cart-count" class="count">0</span></button>
+      <button type="button" data-view="loan" id="cart-nav" class="nav-button cart-nav"><span aria-hidden="true">🛒</span> Mandje <span id="cart-count" class="count">0</span></button>
       <button type="button" data-view="staff" class="nav-button admin-only">Beheer</button>
     </nav>
   </header>
@@ -160,6 +160,7 @@
     </section>
 
   </main>
+  <button type="button" id="cart-bar" class="cart-bar hidden" data-view="loan"><span class="cart-bar-icon" aria-hidden="true">🛒</span><span id="cart-bar-text">Je mandje</span><strong>Bekijk mandje →</strong></button>
   <div id="staff-toast" class="staff-toast hidden" role="status" aria-live="polite"></div>
   <footer class="site-footer"><span>iXperium Sport en Bewegen · Gesloten proef</span></footer>
 </body>
