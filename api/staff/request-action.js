@@ -1,6 +1,6 @@
 import {handle,json,body,requireStaff,db,rpc,sendEmail,fail,dutchDate,period,itemList,randomToken,hash,itemsText,origin} from '../../lib/index.js';
 import crypto from 'node:crypto';
-const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail','reassign','ack_unit_issue'];
+const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail','reassign','ack_unit_issue','ack_closure'];
 const UNIT_ACTIONS={unit_update:'update',unit_add:'add',unit_delete:'delete'};
 const SIGNATURE='\n\nGroet,\niXperium Sport en Bewegen';
 
@@ -37,6 +37,18 @@ export default handle(async(req,res)=>{
     return json(res,200,{ok:true,result:data.result});
   }
   if(input.action==='create') return createForBorrower(req,res,staff,input);
+  // Sluitingsperiodes (vakantie, studiedag) toevoegen of verwijderen.
+  if(input.action==='closure_add'){
+    const a=new Date(input.start), b=new Date(input.end);
+    if(!/[zZ]|[+-]\d\d:\d\d$/.test(input.start||'')||!/[zZ]|[+-]\d\d:\d\d$/.test(input.end||'')||!Number.isFinite(a.getTime())||!Number.isFinite(b.getTime())||b<=a||b-a>366*86400000) fail(400,'Kies een geldige periode (einde na begin, maximaal een jaar).');
+    const rows=await db('closures',{method:'POST',prefer:'return=representation',body:{starts_at:a.toISOString(),ends_at:b.toISOString(),reason:String(input.reason||'').trim().slice(0,120),created_by:staff}});
+    return json(res,200,{ok:true,id:rows[0]?.id});
+  }
+  if(input.action==='closure_delete'){
+    if(!/^[0-9a-f-]{36}$/.test(String(input.closure_id||''))) fail(400,'Onbekende sluiting.');
+    await db('closures',{method:'DELETE',query:`id=eq.${input.closure_id}`});
+    return json(res,200,{ok:true});
+  }
   if(!ACTIONS.includes(input.action)) fail(400,'Onbekende actie.');
   const rows=await db('loan_requests',{query:`select=id,code,borrower_name,borrower_email&code=eq.${encodeURIComponent(input.id||'')}&limit=1`});
   if(!rows.length) fail(404,'Aanvraag niet gevonden.');
@@ -62,6 +74,10 @@ export default handle(async(req,res)=>{
     return json(res,200,{units_changed:result.units_changed});
   }
   // Exemplaar niet inzetbaar: bewust laten staan (bijv. omdat het op tijd gerepareerd wordt).
+  if(input.action==='ack_closure'){
+    await db('loan_requests',{method:'PATCH',query:`id=eq.${request.id}`,body:{closure_ack_at:new Date().toISOString(),closure_ack_by:staff}});
+    return json(res,200,{ok:true});
+  }
   if(input.action==='ack_unit_issue'){
     await db('loan_requests',{method:'PATCH',query:`id=eq.${request.id}`,body:{unit_issue_ack_at:new Date().toISOString(),unit_issue_ack_by:staff}});
     return json(res,200,{ok:true});

@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,isOverdue,dutchDate,withTablet,needsTablet,tabletInfo,tabletLabel} from '../lib/index.js';
+import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,isOverdue,dutchDate,withTablet,needsTablet,tabletInfo,tabletLabel,assertNotClosed} from '../lib/index.js';
 export default handle(async(req,res)=>{
   if(req.method==='GET'){
     const token=String(req.query.token||'');
@@ -14,6 +14,7 @@ export default handle(async(req,res)=>{
       overdue:isOverdue(r),items:items.map(x=>{const p=names.find(n=>n.id===x.product_id)||{};return {name:p.name||x.product_id,quantity:x.quantity,tablet:needsTablet(p.tablet_mode,x.optional_tablet)};}),units:[]}});
   }
   const input=body(req),{start,end}=period(input.start,input.end,{openingHours:true}),items=itemList(input.items);
+  await assertNotClosed(start,end);
   const name=String(input.name||'').trim(), email=String(input.email||'').trim().toLowerCase();
   if(name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email)) fail(400,'Vul je naam en HAN-e-mailadres in.');
   if(!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) fail(503,'De e-mailbevestiging is nog niet ingericht.');

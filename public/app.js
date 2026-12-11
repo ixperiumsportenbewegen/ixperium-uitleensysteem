@@ -30,10 +30,29 @@
     return {day: parts.year + "-" + parts.month + "-" + parts.day, weekday: parts.weekday, minutes: Number(parts.hour) * 60 + Number(parts.minute)};
   }
   function isWeekend(day) { var d = new Date(day + "T12:00:00").getDay(); return d === 0 || d === 6; }
+  var CLOSURES = [];
+  function closureAt(value) {
+    var t = new Date(value).getTime();
+    return CLOSURES.find(function (c) { return t >= new Date(c.start).getTime() && t < new Date(c.end).getTime(); }) || null;
+  }
   function isOpen(value) {
     if (!value) return false;
     var p = amsParts(new Date(value));
-    return ["Sat", "Sun"].indexOf(p.weekday) === -1 && p.minutes >= 540 && p.minutes <= 1020;
+    return ["Sat", "Sun"].indexOf(p.weekday) === -1 && p.minutes >= 540 && p.minutes <= 1020 && !closureAt(value);
+  }
+  function closedText(start, end) {
+    var hit = closureAt(start) || closureAt(end);
+    return hit ? "De balie is dan gesloten" + (hit.reason ? " (" + hit.reason + ")" : "") + "." : OPENING_TEXT;
+  }
+  // Dag helemaal dicht (9:00-17:00 valt binnen een sluiting) of deels dicht.
+  function dayClosure(day) {
+    var open = new Date(day + "T09:00:00"), close = new Date(day + "T17:00:00");
+    var full = null, part = null;
+    CLOSURES.forEach(function (c) {
+      var s = new Date(c.start), e = new Date(c.end);
+      if (s <= open && e >= close) full = c; else if (s < close && e > open) part = c;
+    });
+    return full ? {full: true, reason: full.reason} : (part ? {full: false, reason: part.reason} : null);
   }
   function nextWorkday(day) {
     var d = new Date(day + "T12:00:00");
@@ -208,10 +227,11 @@
         var d = new Date(day.date + "T12:00:00");
         var weekday = d.toLocaleDateString("nl-NL", {weekday: "short"});
         var label = d.toLocaleDateString("nl-NL", {day: "numeric", month: "short"});
-        var closed = isWeekend(day.date);
+        var shut = dayClosure(day.date);
+        var closed = isWeekend(day.date) || !!(shut && shut.full);
         var unknown = !closed && (product.total === null || day.free === null);
         var state = closed ? "gesloten" : (unknown ? "onbekend" : (day.free ? "vrij" : "niet vrij"));
-        var labelText = closed ? "Gesloten" : (unknown ? "Beschikbaarheid nog niet bekend" : (day.free ? day.free + " vrij" : "Niet vrij"));
+        var labelText = closed ? (shut && shut.reason ? "Gesloten: " + shut.reason : "Gesloten") : (shut ? "Deels gesloten" + (shut.reason ? " (" + shut.reason + ")" : "") + " · " : "") + (unknown ? "Beschikbaarheid nog niet bekend" : (day.free ? day.free + " vrij" : "Niet vrij"));
         return '<button type="button" class="day-card ' + (closed ? "full closed" : (unknown ? "unknown" : (day.free ? "" : "full"))) + '" ' + (closed ? "disabled " : "") + 'data-day="' + day.date + '" aria-label="' + esc(label + ": " + labelText) + '"><small>' + esc(weekday) + '</small><strong>' + esc(label) + '</strong><span>' + esc(labelText) + '</span><small class="sr-only">' + state + '</small></button>';
       }).join("");
     } catch (error) { if (request === calendarRequest) { el("day-strip").innerHTML = '<p class="quiet">Beschikbaarheid nog niet bekend.</p>'; showFeedback("week-feedback", "Het weekoverzicht kon niet worden geladen.", true); } }
@@ -229,7 +249,7 @@
       return;
     }
     if (!isOpen(start) || !isOpen(end)) {
-      el("exact-availability").textContent = OPENING_TEXT + " Pas je ophaal- of inlevermoment aan.";
+      el("exact-availability").textContent = closedText(start, end) + " Pas je ophaal- of inlevermoment aan.";
       el("exact-availability").classList.add("unavailable");
       renderProducts();
       return;
@@ -367,6 +387,9 @@
     if (kind === "ready") actions = btn("issue", "✓ Meegegeven", true) + btn("unprepare", "Toch niet klaar") + btn("reject", "Annuleren") + note;
     if (kind === "issued" || kind === "late") actions = btn("return", "✓ Ingeleverd", true) + note;
     if (kind === "pending") actions = btn("approve", "Goedkeuren", true) + btn("reject", "Afwijzen") + note;
+    if (kind === "closure") actions = btn("ack_closure", "Laten staan") + btn("reject", "Annuleren") + note;
+    if (req.closure_issue && kind === "closure") meta.push((req.closure_issue.pickup ? "Ophalen" : "") + (req.closure_issue.pickup && req.closure_issue.return ? " en " : "") + (req.closure_issue.return ? (req.closure_issue.pickup ? "inleveren" : "Inleveren") : "") + " valt in sluiting" + (req.closure_issue.reason ? ": " + esc(req.closure_issue.reason) : ""));
+    if (req.closure_issue && req.closure_issue.acked) meta.push("Sluiting bewust laten staan" + (req.closure_ack_by ? " door " + esc(req.closure_ack_by) : ""));
     if (kind === "issue") actions = btn("reassign", "Ander exemplaar kiezen", true) + btn("ack_unit_issue", "Laten staan") + btn("reject", "Annuleren") + note;
     if (actions) actions = actions.replace("<input", btn("edit", "Wijzigen") + "<input");
     if (req.unit_issue && req.unit_issue.acked) meta.push("Niet-inzetbaar exemplaar bewust laten staan" + (req.unit_issue_ack_by ? " door " + esc(req.unit_issue_ack_by) : ""));
@@ -473,7 +496,7 @@
   async function submitNewBooking(form) {
     var start = form.elements.start.value, end = form.elements.end.value;
     if (!start || !end || end <= start) return staffToast("Kies een inlevermoment na het ophaalmoment.", true);
-    if ((!isOpen(start) || !isOpen(end)) && !window.confirm("Dit moment valt buiten de openingstijden (werkdagen 9.00 tot 17.00 uur). Toch plaatsen?")) return;
+    if ((!isOpen(start) || !isOpen(end)) && !window.confirm("Dit moment valt buiten de openingstijden of in een sluitingsperiode. Toch plaatsen?")) return;
     var button = form.querySelector("button[type=submit]");
     button.disabled = true;
     try {
@@ -490,6 +513,70 @@
       rerenderStaff();
     } catch (error) { staffToast(error.message, true); button.disabled = false; }
   }
+  // Sluitingsdagen (vakantie, studiedag): beheer zet periodes dicht voor ophalen en inleveren.
+  function closureLabel(c) {
+    var s = new Date(c.start), e = new Date(c.end);
+    var whole = amsInput(c.start).slice(11) === "00:00" && amsInput(c.end).slice(11) === "00:00";
+    var fmt = {weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "Europe/Amsterdam"};
+    if (whole) {
+      var last = new Date(e.getTime() - 3600000);
+      var a = s.toLocaleDateString("nl-NL", fmt), b = last.toLocaleDateString("nl-NL", fmt);
+      return a === b ? a + " (hele dag)" : a + " t/m " + b + " (hele dagen)";
+    }
+    var t = {weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Europe/Amsterdam"};
+    return s.toLocaleString("nl-NL", t) + " tot " + e.toLocaleString("nl-NL", t);
+  }
+  function renderClosures() {
+    var list = (staffData && staffData.closures) || [];
+    var conflicts = ((staffData && staffData.requests) || []).filter(function (r) { return r.closure_issue && !r.closure_issue.acked; }).length;
+    var today = todayKey();
+    el("closure-list").innerHTML = (conflicts ? '<p class="closure-warning">' + conflicts + ' reservering' + (conflicts > 1 ? "en vallen" : " valt") + ' in een sluitingsperiode. Zie de werklijst.</p>' : "") +
+      (list.length ? list.map(function (c) { return '<div class="unit-card"><div><strong>' + esc(closureLabel(c)) + '</strong><small>' + esc(c.reason || "Geen reden opgegeven") + '</small></div><button type="button" class="secondary-button" data-closure-delete="' + esc(c.id) + '">Verwijderen</button></div>'; }).join("") : '<p class="quiet">Er zijn geen sluitingsdagen gepland. Het weekend en buiten 9.00-17.00 uur is de balie altijd dicht.</p>');
+    var form = el("closure-form");
+    if (!form.dataset.ready) {
+      form.elements.from.value = today; form.elements.to.value = today;
+      form.dataset.ready = "1";
+    }
+  }
+  async function submitClosure(form) {
+    var whole = form.elements.whole.checked;
+    var from = form.elements.from.value, to = form.elements.to.value || from;
+    if (!from) return staffToast("Kies een datum.", true);
+    var start, end;
+    if (whole) {
+      start = new Date(from + "T00:00:00");
+      end = new Date(to + "T00:00:00"); end.setDate(end.getDate() + 1);
+    } else {
+      start = new Date(from + "T" + (form.elements.fromTime.value || "09:00") + ":00");
+      end = new Date(to + "T" + (form.elements.toTime.value || "17:00") + ":00");
+    }
+    if (!(end > start)) return staffToast("Het einde moet na het begin liggen.", true);
+    var button = form.querySelector("button[type=submit]"); button.disabled = true;
+    try {
+      await post("/api/staff/request-action", {action: "closure_add", start: start.toISOString(), end: end.toISOString(), reason: form.elements.reason.value});
+      form.elements.reason.value = "";
+      staffData = await api("/api/staff/requests");
+      renderClosures(); rerenderStaff();
+      var hits = (staffData.requests || []).filter(function (r) { return r.closure_issue && !r.closure_issue.acked; }).length;
+      staffToast("Sluiting opgeslagen. Ophalen en inleveren is dan niet mogelijk." + (hits ? " Let op: " + hits + " reservering(en) vallen erin, zie de werklijst." : ""), !!hits);
+    } catch (error) { staffToast(error.message, true); }
+    button.disabled = false;
+  }
+  async function deleteClosure(id) {
+    if (!window.confirm("Deze sluiting verwijderen? Ophalen en inleveren kan dan weer.")) return;
+    try {
+      await post("/api/staff/request-action", {action: "closure_delete", closure_id: id});
+      staffData = await api("/api/staff/requests");
+      renderClosures(); rerenderStaff();
+      staffToast("Sluiting verwijderd.");
+    } catch (error) { staffToast(error.message, true); }
+  }
+  function showTab(name) {
+    ["requests", "inventory", "closures"].forEach(function (t) {
+      el(t + "-panel").classList.toggle("hidden", t !== name);
+      el(t + "-tab").classList.toggle("active", t === name);
+    });
+  }
   function rerenderStaff() { if (staffData) renderStaffRequests(staffData); }
   async function submitEdit(form) {
     var id = form.dataset.editForm;
@@ -497,7 +584,7 @@
     var start = form.elements.start.value, end = form.elements.end.value;
     if (!start || !end || end <= start) return staffToast("Kies een inlevermoment na het ophaalmoment.", true);
     var outside = (!form.elements.start.disabled && !isOpen(start)) || !isOpen(end);
-    if (outside && !window.confirm("Dit moment valt buiten de openingstijden (werkdagen 9.00 tot 17.00 uur). Toch opslaan?")) return;
+    if (outside && !window.confirm("Dit moment valt buiten de openingstijden of in een sluitingsperiode. Toch opslaan?")) return;
     var button = form.querySelector("button[type=submit]");
     button.disabled = true;
     try {
@@ -527,14 +614,16 @@
   }
   function renderStaffRequests(data) {
     staffData = data;
+    if (data.closures) CLOSURES = data.closures;
     var requests = data.requests || [];
     var today = todayKey(), horizon = nextWorkday(today);
     var byStart = function (a, b) { return new Date(a.start) - new Date(b.start); };
     var byEnd = function (a, b) { return new Date(a.end) - new Date(b.end); };
     var late = requests.filter(function (r) { return r.overdue; }).sort(byEnd);
+    var closureList = requests.filter(function (r) { return r.closure_issue && !r.closure_issue.acked; }).sort(byStart);
     var hasIssue = function (r) { return r.unit_issue && !r.unit_issue.acked && (r.status === "confirmed" || r.status === "pending"); };
     var issues = requests.filter(hasIssue).sort(byStart);
-    requests = requests.filter(function (r) { return !hasIssue(r); });
+    requests = requests.filter(function (r) { return !hasIssue(r) && !(r.closure_issue && !r.closure_issue.acked && r.status !== "issued"); });
     var prepare = requests.filter(function (r) { return r.status === "confirmed" && !r.prepared; }).sort(byStart);
     var ready = requests.filter(function (r) { return r.status === "confirmed" && r.prepared; }).sort(byStart);
     var issued = requests.filter(function (r) { return r.status === "issued" && !r.overdue; }).sort(byEnd);
@@ -546,6 +635,7 @@
     var stat = function (n, label, jump, warn) { return '<button type="button" class="stat ' + (warn && n ? "warn" : "") + '" data-jump="' + jump + '"><strong>' + n + '</strong><span>' + label + '</span></button>'; };
     el("staff-stats").innerHTML = stat(prepare.length, "Klaarleggen" + (urgent ? " (" + urgent + " snel)" : ""), "work-prepare", urgent) + stat(pickupsToday, "Vandaag ophalen", "work-ready") + stat(returnsToday, "Vandaag inleveren", "work-issued") + (issues.length ? stat(issues.length, "Exemplaar niet inzetbaar", "work-issue", true) : stat(late.length, "Te laat", "work-late", true));
     var html = "";
+    if (closureList.length) html += staffSection("work-closure", "Valt in sluitingsperiode", "Het ophaal- of inlevermoment valt in een periode dat de balie dicht is. Wijzig de reservering (en mail de lener) of laat het bewust staan.", closureList, "closure", "");
     if (issues.length) html += staffSection("work-issue", "Exemplaar niet inzetbaar", "Een gereserveerd exemplaar staat niet meer op inzetbaar (bijv. kapot). Kies een ander exemplaar, wijzig de reservering of laat het bewust staan als het op tijd hersteld is.", issues, "issue", "");
     if (late.length) html += staffSection("work-late", "Te laat", "Neem contact op met de lener. Klik op Ingeleverd zodra de spullen terug zijn.", late, "late", "");
     if (pending.length) html += staffSection("work-pending", "Te beoordelen", "Aanvragen van vóór de nieuwe werkwijze.", pending, "pending", "");
@@ -563,6 +653,7 @@
     var noteInput = document.querySelector('[data-note-for="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
     var note = noteInput ? noteInput.value.trim() : "";
     if (action === "reject" && !window.confirm("Reservering " + id + " annuleren? De lener krijgt hiervan een mail" + (note ? " met de reden." : ".") )) return;
+    if (action === "ack_closure" && !window.confirm("Reservering " + id + " laten staan, ook al valt hij in een sluitingsperiode? Zorg dan dat er iemand is.")) return;
     if (action === "ack_unit_issue" && !window.confirm("Reservering " + id + " laten staan met het niet-inzetbare exemplaar? Doe dit alleen als het op tijd hersteld is.")) return;
     if (action === "return" && !window.confirm("Bevestig dat " + id + " compleet is ingeleverd.")) return;
     staffBusy = true;
@@ -571,6 +662,7 @@
       var result = await post("/api/staff/request-action", {id: id, action: action, note: note});
       var labels = {approve: "Goedgekeurd", prepare: "Klaargelegd", unprepare: "Teruggezet naar klaarleggen", issue: "Meegegeven", "return": "Ingeleverd", reject: "Geannuleerd"};
       if (action === "reassign") { staffToast(id + ": ander exemplaar gekozen. De reservering staat weer bij Klaarleggen."); return; }
+      if (action === "ack_closure") { staffToast(id + ": laten staan ondanks de sluiting."); return; }
       if (action === "ack_unit_issue") { staffToast(id + ": laten staan. Zorg dat het exemplaar op tijd weer inzetbaar is."); return; }
       staffToast(labels[action] + ": " + id + (result.mailed ? ". De lener heeft een mail gekregen." : (action === "unprepare" ? "." : ". Let op: de mail aan de lener is niet verstuurd.")), !result.mailed && action !== "unprepare");
     } catch (error) { staffToast(error.message, true); }
@@ -748,6 +840,7 @@
   async function loadBootstrap() {
     var data = await api("/api/bootstrap");
     products = data.products;
+    CLOSURES = data.closures || [];
     renderCategories(); renderCatalog(); renderProducts();
   }
 
@@ -837,9 +930,14 @@
     el("staff-refresh").addEventListener("click", function () { refreshStaff(true); });
     el("staff-new-button").addEventListener("click", openNewBooking);
     document.addEventListener("visibilitychange", function () { if (!document.hidden && staffReady) refreshStaff(false); });
-    el("requests-tab").addEventListener("click", function () { el("requests-panel").classList.remove("hidden"); el("inventory-panel").classList.add("hidden"); el("requests-tab").classList.add("active"); el("inventory-tab").classList.remove("active"); });
+    el("requests-tab").addEventListener("click", function () { showTab("requests"); });
+    el("closures-tab").addEventListener("click", function () { showTab("closures"); renderClosures(); });
+    el("closure-form").addEventListener("submit", function (event) { event.preventDefault(); submitClosure(event.target); });
+    el("closure-form").elements.whole.addEventListener("change", function (event) { el("closure-form").querySelectorAll("[data-time]").forEach(function (x) { x.classList.toggle("hidden", event.target.checked); }); });
+    el("closure-form").elements.from.addEventListener("change", function (event) { var to = el("closure-form").elements.to; if (!to.value || to.value < event.target.value) to.value = event.target.value; });
+    el("closure-list").addEventListener("click", function (event) { var b = event.target.closest("[data-closure-delete]"); if (b) deleteClosure(b.dataset.closureDelete); });
     bindInventory();
-    el("inventory-tab").addEventListener("click", function () { loadInventory(); el("inventory-panel").classList.remove("hidden"); el("requests-panel").classList.add("hidden"); el("inventory-tab").classList.add("active"); el("requests-tab").classList.remove("active"); });
+    el("inventory-tab").addEventListener("click", function () { loadInventory(); showTab("inventory"); });
     el("failed-mail-refresh").addEventListener("click", loadFailedMail);
     el("failed-mail-list").addEventListener("click", async function (event) {
       var button = event.target.closest("[data-resend]");

@@ -1,5 +1,5 @@
-import {handle,json,requireStaff,db,isOverdue,needsTablet} from '../../lib/index.js';
-const FIELDS='created_by,unit_issue_ack_at,unit_issue_ack_by,modified_at,modified_by,id,code,borrower_name,borrower_email,pickup_at,return_at,status,created_at,prepared_at,prepared_by,issued_at,issued_by,returned_at,returned_by,return_note,staff_note';
+import {handle,json,requireStaff,db,isOverdue,needsTablet,closureList,closureAt} from '../../lib/index.js';
+const FIELDS='closure_ack_at,closure_ack_by,created_by,unit_issue_ack_at,unit_issue_ack_by,modified_at,modified_by,id,code,borrower_name,borrower_email,pickup_at,return_at,status,created_at,prepared_at,prepared_by,issued_at,issued_by,returned_at,returned_by,return_note,staff_note';
 export default handle(async(req,res)=>{
   const email=await requireStaff(req);
   if(req.query.view==='inventory'){
@@ -40,12 +40,14 @@ export default handle(async(req,res)=>{
   const unitIds=[...new Set(allocations.map(a=>a.unit_id))];
   const units=unitIds.length?await db('inventory_units',{query:`select=id,code,source_status,temporarily_blocked,updated_at&id=in.(${unitIds.join(',')})`}):[];
   const unitMap=new Map(units.map(u=>[u.id,u]));
-  json(res,200,{staff:email,now:new Date().toISOString(),products,requests:rows.map(r=>({
+  const closures=await closureList();
+  json(res,200,{staff:email,now:new Date().toISOString(),products,closures:closures.map(c=>({id:c.id,start:c.starts_at,end:c.ends_at,reason:c.reason})),requests:rows.map(r=>({
     id:r.code,name:r.borrower_name,email:r.borrower_email,start:r.pickup_at,end:r.return_at,status:r.status,created_at:r.created_at,
     prepared:!!r.prepared_at,prepared_at:r.prepared_at,prepared_by:r.prepared_by,issued_at:r.issued_at,issued_by:r.issued_by,
     returned_at:r.returned_at,returned_by:r.returned_by,return_note:r.return_note,staff_note:r.staff_note,overdue:isOverdue(r),
     items:items.filter(i=>i.request_id===r.id).map(i=>({product_id:i.product_id,name:names.get(i.product_id)||i.product_id,quantity:i.quantity,tablet:needsTablet(modes.get(i.product_id),i.optional_tablet)})),modified_at:r.modified_at,modified_by:r.modified_by,created_by:r.created_by,
-    unit_issue_ack_at:r.unit_issue_ack_at,unit_issue_ack_by:r.unit_issue_ack_by,
+    unit_issue_ack_at:r.unit_issue_ack_at,unit_issue_ack_by:r.unit_issue_ack_by,closure_ack_by:r.closure_ack_by,
+    closure_issue:closureIssue(closures,r),
     ...unitInfo(currentUnits(allocations,r),unitMap,r)}))});
 });
 
@@ -66,4 +68,15 @@ function unitInfo(list,unitMap,r){
   const ack=r.unit_issue_ack_at?new Date(r.unit_issue_ack_at).getTime():0;
   const acked=broken.length>0&&ack>0&&broken.every(u=>new Date(u.updated_at).getTime()<=ack);
   return {units:units.map(({updated_at,...u})=>u),unit_issue:broken.length?{codes:broken.map(u=>u.code),acked}:null};
+}
+
+// Valt het ophaal- of inlevermoment van een open reservering in een sluitingsperiode?
+function closureIssue(closures,r){
+  if(!['pending','confirmed','issued'].includes(r.status)) return null;
+  const pickup=r.status!=='issued'?closureAt(closures,r.pickup_at):null, ret=closureAt(closures,r.return_at);
+  if(!pickup&&!ret) return null;
+  const hit=pickup||ret;
+  const ack=r.closure_ack_at?new Date(r.closure_ack_at).getTime():0;
+  const changed=Math.max(...[pickup,ret].filter(Boolean).map(c=>new Date(c.created_at||0).getTime()));
+  return {pickup:!!pickup,return:!!ret,reason:hit.reason||'',acked:ack>0&&ack>=changed};
 }

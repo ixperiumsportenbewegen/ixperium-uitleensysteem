@@ -134,3 +134,5 @@
 .new-booking h3{grid-column:1/-1}.new-booking label.tablet-edit{flex-direction:row;align-items:center;gap:.5rem;font-weight:700}.new-booking label.tablet-edit input{width:1.1rem;height:1.1rem;padding:0;flex:none}
 
 .new-units{grid-column:1/-1;border-top:0;padding-top:0;margin:0}.new-booking label.unit-option{flex-direction:row;align-items:flex-start;gap:.55rem;font-weight:400;background:#fff}.new-booking label.unit-option input{width:1.1rem;height:1.1rem;padding:0;flex:none;margin-top:.1rem}.new-booking label.unit-option b{font-weight:700}
+
+#closure-form{margin:1rem 0}.closure-warning{background:#fff1ec;color:#9b3922;border-radius:.7rem;padding:.8rem 1rem;font-weight:700;font-size:.88rem}#closure-list .unit-card small{display:block}
