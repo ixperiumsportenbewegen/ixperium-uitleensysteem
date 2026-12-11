@@ -147,15 +147,54 @@
     var src = /^https:\/\//.test(product.image || "") ? product.image : "/assets/" + encodeURIComponent(product.image || "");
     return product.image ? '<img src="' + esc(src) + '" alt="' + esc(product.name) + '">' : '<span class="tablet-icon" aria-hidden="true">' + (product.kind === "software" ? "◈" : "▣") + '</span>';
   }
+  // Catalogus per periode: wat is er vrij tussen ophalen en inleveren?
+  var catAvail = null, catRequest = 0;
+  function catPeriod() {
+    var s = el("cat-start").value, e = el("cat-end").value;
+    return s && e && e > s && new Date(s).getTime() > Date.now() - 60000 && isOpen(s) && isOpen(e) ? {start: s, end: e} : null;
+  }
+  async function loadCatalogAvailability() {
+    var s = el("cat-start").value, e = el("cat-end").value;
+    el("cat-clear").classList.toggle("hidden", !s && !e);
+    if (s && (!e || e <= s)) { var d = s.slice(0, 10); el("cat-end").value = nextWorkday(d) + "T" + s.slice(11, 16); e = el("cat-end").value; }
+    var request = ++catRequest;
+    catAvail = null;
+    if (!s || !e) { el("cat-status").textContent = "Kies een periode om te zien wat er dan vrij is. Ophalen en inleveren kan op werkdagen tussen 9.00 en 17.00 uur."; el("cat-status").classList.remove("cat-error"); renderCatalog(); return; }
+    if (new Date(s).getTime() < Date.now() - 60000) { setCatStatus("Kies een ophaalmoment in de toekomst.", true); renderCatalog(); return; }
+    if (!isOpen(s) || !isOpen(e)) { setCatStatus(closedText(s, e) + " Pas je ophaal- of inlevermoment aan.", true); renderCatalog(); return; }
+    setCatStatus("Beschikbaarheid laden…", false);
+    try {
+      var data = await api("/api/availability?start=" + encodeURIComponent(utcInput(s)) + "&end=" + encodeURIComponent(utcInput(e)));
+      if (request !== catRequest) return;
+      catAvail = data.availability || {};
+      var free = products.filter(function (p) { return catAvail[p.id] && catAvail[p.id].free > 0; }).length;
+      setCatStatus(free + " van de " + products.filter(function (p) { return p.total; }).length + " materialen zijn vrij van " + dateLabel(s) + " tot " + dateLabel(e) + ". Klik op een product om het voor deze periode aan te vragen.", false);
+    } catch (error) { if (request === catRequest) setCatStatus("Beschikbaarheid kon niet worden geladen.", true); }
+    renderCatalog();
+  }
+  function setCatStatus(text, error) { el("cat-status").textContent = text; el("cat-status").classList.toggle("cat-error", !!error); }
+  function catBadge(product) {
+    if (!catAvail) return "";
+    if (!product.total) return '<span class="avail-badge muted">Online lenen volgt later</span>';
+    var a = catAvail[product.id] || {free: 0, total: product.total};
+    if (a.free > 0) return '<span class="avail-badge free">' + a.free + ' van ' + a.total + ' vrij</span>';
+    return '<span class="avail-badge full">' + (a.tablet_limited ? "Niet vrij (tablet bezet)" : "Niet vrij") + '</span>';
+  }
   function renderCatalog() {
-    var shown = products.filter(function (product) { return category === "Alles" || product.category === category; });
-    el("catalog-grid").innerHTML = shown.map(function (product) {
-      return '<article class="product-card"><div class="product-image">' + productImage(product) + '</div><div class="product-body"><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3><p>' + esc(product.one_liner || product.description) + '</p><button type="button" class="small-button" data-open="' + esc(product.id) + '">Bekijk product →</button></div></article>';
-    }).join("");
+    var only = catAvail && el("cat-only").checked;
+    var shown = products.filter(function (product) {
+      if (!(category === "Alles" || product.category === category)) return false;
+      return !only || (product.total && catAvail[product.id] && catAvail[product.id].free > 0);
+    });
+    el("catalog-grid").innerHTML = shown.length ? shown.map(function (product) {
+      return '<article class="product-card"><div class="product-image">' + productImage(product) + '</div><div class="product-body"><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3><p>' + esc(product.one_liner || product.description) + '</p>' + catBadge(product) + '<button type="button" class="small-button" data-open="' + esc(product.id) + '">Bekijk product →</button></div></article>';
+    }).join("") : '<p class="quiet">Er is in deze periode niets vrij in deze categorie. Kies een andere periode of categorie.</p>';
   }
   function openProduct(id) {
     var product = productById(id);
     if (!product) return;
+    var chosen = catPeriod();
+    if (chosen) { el("start-input").value = chosen.start; el("end-input").value = chosen.end; }
     currentProductId = id;
     selected = {};
     availability = null;
@@ -915,6 +954,11 @@
       var button = event.target.closest("[data-category]");
       if (button) { category = button.dataset.category; renderCategories(); renderCatalog(); }
     });
+    el("cat-start").addEventListener("change", loadCatalogAvailability);
+    el("cat-end").addEventListener("change", loadCatalogAvailability);
+    el("cat-only").addEventListener("change", renderCatalog);
+    el("cat-clear").addEventListener("click", function () { el("cat-start").value = ""; el("cat-end").value = ""; el("cat-only").checked = false; loadCatalogAvailability(); });
+    el("catalog-period").addEventListener("submit", function (event) { event.preventDefault(); });
     el("catalog-grid").addEventListener("click", function (event) { var button = event.target.closest("[data-open]"); if (button) openProduct(button.dataset.open); });
     el("week-prev").addEventListener("click", function () { if (weekOffset > 0) { weekOffset--; loadCalendar(); } });
     el("week-next").addEventListener("click", function () { weekOffset++; loadCalendar(); });

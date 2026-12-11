@@ -1,4 +1,4 @@
-import {handle,json,period,bookableUnits,busyUnitIds,body,itemList,rpc,db} from '../lib/index.js';
+import {handle,json,period,bookableUnits,busyUnitIds,body,itemList,rpc,db,tabletInfo,eligibleTablets,amsterdamParts} from '../lib/index.js';
 export default handle(async (req,res)=>{
   if(req.method==='POST'){
     const input=body(req),{start,end}=period(input.start,input.end),items=itemList(input.items);
@@ -26,6 +26,16 @@ export default handle(async (req,res)=>{
   for(const u of units){
     const a=availability[u.product_id]||(availability[u.product_id]={free:0,total:0,busy:[]});
     a.total++; if(!busy.has(u.id)) a.free++; else a.busy.push(u.code);
+  }
+  // Verplichte tablet: het product is alleen zo vaak vrij als er ook geschikte tablets vrij zijn.
+  const required=await db('catalog_products',{query:'select=id&tablet_mode=eq.required'});
+  if(required.some(p=>availability[p.id])){
+    const info=await tabletInfo(), endDay=amsterdamParts(end).day;
+    for(const p of required){
+      const a=availability[p.id]; if(!a) continue;
+      const tabletsFree=eligibleTablets(info,p.id,endDay).filter(u=>!busy.has(u.id)).length;
+      if(tabletsFree<a.free){a.free=tabletsFree;a.tablet_limited=true;}
+    }
   }
   json(res,200,{availability});
 });

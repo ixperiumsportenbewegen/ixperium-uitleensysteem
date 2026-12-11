@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#2d1240">
   <title>iXperium uitleenproef</title>
   <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
-  <link rel="stylesheet" href="/styles.css?v=20">
-  <script defer src="/app.js?v=26"></script>
+  <link rel="stylesheet" href="/styles.css?v=21">
+  <script defer src="/app.js?v=27"></script>
 </head>
 <body>
   <div class="demo-ribbon">GESLOTEN ONLINE PROEF · Materialen met voorraad zijn online aan te vragen</div>
@@ -25,6 +25,15 @@
   <main>
     <section id="catalog-view" class="view">
       <div class="catalog-intro"><span class="eyebrow">iXperium Sport en Bewegen</span><h1>Wat wil je lenen?</h1><p>Ontdek materialen voor sport en bewegen. Bekijk een product en kies daarna wanneer je het wilt lenen.</p></div>
+      <form id="catalog-period" class="catalog-period" aria-label="Wanneer wil je lenen?">
+        <strong>Wanneer wil je lenen?</strong>
+        <label>Ophalen <input id="cat-start" type="datetime-local"></label>
+        <span class="arrow" aria-hidden="true">→</span>
+        <label>Inleveren <input id="cat-end" type="datetime-local"></label>
+        <label class="cat-only"><input id="cat-only" type="checkbox"> Alleen beschikbaar tonen</label>
+        <button type="button" id="cat-clear" class="text-button hidden">Wis periode</button>
+        <p id="cat-status" class="quiet" role="status">Kies een periode om te zien wat er dan vrij is. Ophalen en inleveren kan op werkdagen tussen 9.00 en 17.00 uur.</p>
+      </form>
       <div id="category-list" class="category-list" aria-label="Productcategorieën"></div>
       <div id="catalog-grid" class="product-grid"></div>
     </section>
