@@ -853,9 +853,10 @@
     var ok = sync.state === "success";
     var details = Array.isArray(sync.details) ? sync.details : [];
     box.className = "sync-status " + (ok ? "ok" : "bad");
+    var refresh = '<button type="button" id="sync-now" class="secondary-button sync-now">Nu vernieuwen ↻</button>';
     box.innerHTML = ok
-      ? '<p>✓ Gelijk met de spreadsheet. Laatste update: ' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '</p>'
-      : '<p><strong>De laatste wijziging in de spreadsheet is niet overgenomen</strong> (' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '). Pas dit aan in de spreadsheet; daarna gaat het vanzelf.</p><ul class="sync-errors">' + details.slice(0, 20).map(function (line) { return '<li>' + esc(cleanSyncLine(line)) + '</li>'; }).join("") + '</ul>';
+      ? '<p>✓ Gelijk met de spreadsheet. Laatste update: ' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '</p>' + refresh
+      : '<p><strong>De laatste wijziging in de spreadsheet is niet overgenomen</strong> (' + esc(new Date(sync.created_at).toLocaleString("nl-NL")) + '). Pas dit aan in de spreadsheet; daarna gaat het vanzelf.</p><ul class="sync-errors">' + details.slice(0, 20).map(function (line) { return '<li>' + esc(cleanSyncLine(line)) + '</li>'; }).join("") + '</ul>' + refresh;
   }
   function cleanSyncLine(line) {
     var text = typeof line === "string" ? line : JSON.stringify(line);
@@ -1112,6 +1113,15 @@
     el("closure-list").addEventListener("click", function (event) { var b = event.target.closest("[data-closure-delete]"); if (b) deleteClosure(b.dataset.closureDelete); });
     bindInventory();
     bindAccounts();
+    el("sync-status").addEventListener("click", async function (event) {
+      var b = event.target.closest("#sync-now"); if (!b) return;
+      b.disabled = true; b.textContent = "Bezig met ophalen…";
+      try {
+        var r = await post("/api/staff/request-action", {action: "sync_now"});
+        staffToast(r.state === "published" ? "Voorraad bijgewerkt vanuit de spreadsheet." : "Alles was al gelijk met de spreadsheet.");
+      } catch (error) { staffToast(error.message, true); }
+      await loadInventory();
+    });
     el("staff-logout").addEventListener("click", async function () {
       try { await post("/api/staff/login", {logout: true}); } catch (error) { /* sessie is mogelijk al verlopen */ }
       staffReady = false; staffMe = null;

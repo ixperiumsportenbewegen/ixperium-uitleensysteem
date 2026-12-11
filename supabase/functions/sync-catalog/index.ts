@@ -121,7 +121,9 @@ Deno.serve(async request => {
   if (!supabaseUrl || !serviceKey || !workbookId || !imageFolderId || !serviceAccount)
     return response({ error: 'Synchronisatie is nog niet volledig geconfigureerd.' }, 503);
   if (request.headers.get('x-unit-change') === '1') return unitChange(request);
-  if (!(await authorized(request.headers.get('x-sync-secret') || '')))
+  // Handmatig 'Nu vernieuwen' vanuit beheer: zonder de wachttijd voor een stabiele opslag.
+  const force = request.headers.get('x-force-sync') === '1';
+  if (force ? !(await isBackend(request)) : !(await authorized(request.headers.get('x-sync-secret') || '')))
     return response({ error: 'Geen toegang.' }, 401);
   const input = await request.json().catch(() => ({}));
   const action = input?.action;
@@ -155,12 +157,12 @@ Deno.serve(async request => {
     const state = states[0];
     if (!state) throw new Error('Synchronisatiestatus ontbreekt in Supabase.');
     if (state.published_hash === hash) return response({ state: 'unchanged' });
-    if (state.observed_hash !== hash) {
+    if (!force && state.observed_hash !== hash) {
       await database('catalog_sync_state?singleton=eq.true', 'PATCH',
         { observed_hash: hash, observed_at: new Date().toISOString() }, { Prefer: 'return=minimal' });
       return response({ state: 'waiting_for_stable_save' });
     }
-    if (!state.observed_at || Date.now() - new Date(state.observed_at).getTime() < 110000)
+    if (!force && (!state.observed_at || Date.now() - new Date(state.observed_at).getTime() < 110000))
       return response({ state: 'waiting_for_stable_save' });
     const bytes = metadata.mimeType === GOOGLE_SHEET ? await exportXlsx(workbookId, token) : await fileBytes(workbookId, token);
     const afterDownload = await fileMetadata(workbookId, token);

@@ -14,7 +14,7 @@ function itemText(items,names){ return (items||[]).map(i=>`${i.quantity}× ${nam
 export default handle(async(req,res)=>{
   const me=await staffAccount(req), staff=me.email;
   const input=body(req);
-  const ADMIN_ONLY=[...Object.keys(UNIT_ACTIONS),'closure_add','closure_delete','account_add','account_update','account_delete','account_invite'];
+  const ADMIN_ONLY=[...Object.keys(UNIT_ACTIONS),'sync_now','closure_add','closure_delete','account_add','account_update','account_delete','account_invite'];
   if(ADMIN_ONLY.includes(input.action) && me.role!=='beheerder') fail(403,'Dit onderdeel is alleen voor beheerders.');
   if(String(input.action||'').startsWith('account_')) return accountAction(req,res,staff,input);
   // Voorraad: wijziging gaat via de syncfunctie naar de Google Spreadsheet en daarna naar het systeem.
@@ -39,6 +39,22 @@ export default handle(async(req,res)=>{
     }catch(error){ fail(502,'De spreadsheet is niet bereikbaar. Probeer het zo opnieuw.'); }
     if(!result.ok) fail(result.status===401?502:(result.status>=500?502:409),data.error||'De wijziging is niet gelukt.');
     return json(res,200,{ok:true,result:data.result});
+  }
+  // Voorraad nu ophalen uit de spreadsheet, zonder de gebruikelijke wachttijd.
+  if(input.action==='sync_now'){
+    const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const headers={apikey:key,'Content-Type':'application/json','x-force-sync':'1'};
+    if(!key.startsWith('sb_')) headers.Authorization=`Bearer ${key}`;
+    let result,data;
+    try{
+      result=await fetch(`${process.env.SUPABASE_URL}/functions/v1/sync-catalog`,{method:'POST',headers,body:'{}'});
+      data=await result.json().catch(()=>({}));
+    }catch(error){ fail(502,'De spreadsheet is niet bereikbaar. Probeer het zo opnieuw.'); }
+    if(result.status===401) fail(502,'Vernieuwen is niet toegestaan door de syncfunctie.');
+    if(data.state==='error') fail(422,'De spreadsheet bevat een fout: '+[].concat(data.error||[]).join(' ').slice(0,400));
+    if(data.state==='changed_during_download') fail(409,'De spreadsheet werd net bewerkt. Probeer het over een paar seconden opnieuw.');
+    if(!result.ok) fail(502,data.error||'Vernieuwen is niet gelukt.');
+    return json(res,200,{ok:true,state:data.state});
   }
   if(input.action==='create') return createForBorrower(req,res,staff,input);
   // Sluitingsperiodes (vakantie, studiedag) toevoegen of verwijderen.
