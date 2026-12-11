@@ -504,6 +504,7 @@
     if (req.closure_issue && req.closure_issue.acked) meta.push("Sluiting bewust laten staan" + (req.closure_ack_by ? " door " + esc(req.closure_ack_by) : ""));
     if (kind === "issue") actions = btn("reassign", "Ander exemplaar kiezen", true) + btn("ack_unit_issue", "Laten staan") + btn("reject", "Annuleren") + note;
     if (actions) actions = actions.replace("<input", btn("edit", "Wijzigen") + "<input");
+    if (req.kind === "workshop") actions = actions.replace("<input", btn("copy", "Kopiëren") + "<input") || '<div class="status-actions">' + btn("copy", "Kopiëren naar ander moment") + '</div>';
     if (req.unit_issue && req.unit_issue.acked) meta.push("Niet-inzetbaar exemplaar bewust laten staan" + (req.unit_issue_ack_by ? " door " + esc(req.unit_issue_ack_by) : ""));
     if (req.purpose) meta.push("Opleiding/doel: " + esc(req.purpose));
     if (req.created_by) meta.push("Geplaatst door " + esc(req.created_by));
@@ -647,11 +648,31 @@
     var box = form.querySelector("[data-lines]");
     box.innerHTML = linesHtml(readLines(box), {busy: newBusy, own: []});
   }
-  function openNewBooking(workshop) {
+  // Workshop kopiëren: zelfde naam, doelgroep, materialen, tijden en duur, op de eerstvolgende werkdag. Moment daarna zelf aanpassen.
+  function copyWorkshop(src) {
+    var box = el("staff-new"); box.classList.add("hidden"); box.innerHTML = "";
+    var dur = new Date(src.end).getTime() - new Date(src.start).getTime();
+    var start = nextWorkday(todayKey()) + "T" + amsInput(src.start).slice(11, 16);
+    var endDate = new Date(new Date(start).getTime() + dur);
+    var pad = function (n) { return String(n).padStart(2, "0"); };
+    var end = endDate.getFullYear() + "-" + pad(endDate.getMonth() + 1) + "-" + pad(endDate.getDate()) + "T" + pad(endDate.getHours()) + ":" + pad(endDate.getMinutes());
+    openNewBooking(true, {name: src.name, purpose: src.purpose || "", start: start, end: end,
+      lines: src.items.map(function (i) { return {product_id: i.product_id, name: i.name, quantity: i.quantity, tablet: i.optional, units: []}; })});
+    el("staff-new").scrollIntoView({behavior: "smooth", block: "start"});
+    staffToast("Kopie van " + src.name + " staat klaar. Kies het nieuwe moment en klik op Workshop inplannen.");
+  }
+  function openNewBooking(workshop, preset) {
     var box = el("staff-new"), kind = workshop ? "workshop" : "loan";
     if (!box.classList.contains("hidden")) { var same = box.dataset.kind === kind; box.classList.add("hidden"); box.innerHTML = ""; if (same) return; }
     box.dataset.kind = kind;
     box.innerHTML = newBookingForm(workshop);
+    if (preset) {
+      var pf = el("new-booking-form");
+      pf.elements.name.value = preset.name; pf.elements.purpose.value = preset.purpose;
+      pf.elements.start.value = preset.start; pf.elements.end.value = preset.end;
+      pf.querySelector("[data-lines]").innerHTML = linesHtml(preset.lines, {busy: newBusy, own: []});
+      var h = pf.querySelector("h3"); if (h) h.textContent = "Workshop kopiëren";
+    }
     box.classList.remove("hidden");
     var form = el("new-booking-form");
     form.elements.start.addEventListener("change", function () { loadNewBusy(form); });
@@ -932,6 +953,7 @@
     document.title = (todo ? "(" + todo + ") " : "") + "Beheer · iXperium uitleen";
   }
   async function staffAction(id, action, button) {
+    if (action === "copy") { var src = staffData.requests.find(function (r) { return r.id === id; }); if (src) copyWorkshop(src); return; }
     if (action === "edit") { editingId = id; mailDraft = null; editBusy = {}; rerenderStaff(); var editReq = staffData.requests.find(function (r) { return r.id === id; }); if (editReq && editReq.status !== "issued") loadEditBusy(editReq); return; }
     var noteInput = document.querySelector('[data-note-for="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
     var note = noteInput ? noteInput.value.trim() : "";
