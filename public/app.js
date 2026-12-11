@@ -290,7 +290,7 @@
       var check = await post("/api/availability", {start: utcInput(el("start-input").value), end: utcInput(el("end-input").value), items: items});
       if (!check.available) throw new Error("De combinatie is intussen niet meer vrij. Kies een andere periode.");
       var data = await post("/api/request", {
-        name: el("name-input").value, email: el("email-input").value,
+        name: el("name-input").value, email: el("email-input").value, purpose: el("purpose-input").value,
         start: utcInput(el("start-input").value), end: utcInput(el("end-input").value), items: items
       });
       showFeedback("request-feedback", data.message);
@@ -393,6 +393,7 @@
     if (kind === "issue") actions = btn("reassign", "Ander exemplaar kiezen", true) + btn("ack_unit_issue", "Laten staan") + btn("reject", "Annuleren") + note;
     if (actions) actions = actions.replace("<input", btn("edit", "Wijzigen") + "<input");
     if (req.unit_issue && req.unit_issue.acked) meta.push("Niet-inzetbaar exemplaar bewust laten staan" + (req.unit_issue_ack_by ? " door " + esc(req.unit_issue_ack_by) : ""));
+    if (req.purpose) meta.push("Opleiding/doel: " + esc(req.purpose));
     if (req.created_by) meta.push("Geplaatst door " + esc(req.created_by));
     if (req.modified_at) meta.push("Gewijzigd " + esc(dayWord(req.modified_at)) + (req.modified_by ? " door " + esc(req.modified_by) : ""));
     var editing = editingId === req.id || !!(mailDraft && mailDraft.id === req.id);
@@ -434,6 +435,7 @@
     return '<form id="new-booking-form" class="edit-form new-booking"><h3>Reservering plaatsen voor een lener</h3><p class="quiet">De lener hoeft niets te bevestigen. De reservering komt direct bij Klaarleggen en werkt verder hetzelfde als een eigen aanvraag.</p>' +
       '<label>Naam lener <input name="name" required maxlength="120" autocomplete="off"></label>' +
       '<label>HAN-e-mailadres <input name="email" type="email" required placeholder="naam@han.nl of @student.han.nl" autocomplete="off"></label>' +
+      '<label class="span-2">Opleiding of doel <small>(optioneel)</small><input name="purpose" maxlength="200" placeholder="Bijv. ALO jaar 2, minor, open dag" autocomplete="off"></label>' +
       '<label>Product <select name="product">' + options + '</select></label>' +
       '<label>Aantal <input name="quantity" type="number" min="1" max="20" value="1"></label>' +
       '<label class="tablet-edit" data-new-tablet><input name="tablet" type="checkbox" checked> iPad meegeven</label><p class="quiet hidden" data-new-tablet-note></p>' +
@@ -506,7 +508,7 @@
       if (units.length) item.units = units;
       var result = await post("/api/staff/request-action", {action: "create", name: form.elements.name.value, email: form.elements.email.value,
         items: [item],
-        start: new Date(start).toISOString(), end: new Date(end).toISOString(), mail: form.elements.mail.checked});
+        start: new Date(start).toISOString(), end: new Date(end).toISOString(), mail: form.elements.mail.checked, purpose: form.elements.purpose.value});
       el("staff-new").classList.add("hidden"); el("staff-new").innerHTML = "";
       staffToast("Reservering " + result.id + " geplaatst (" + result.what + ")." + (result.mailed ? " De lener heeft een bevestigingsmail gekregen." : ""));
       staffData = await api("/api/staff/requests");
@@ -571,8 +573,70 @@
       staffToast("Sluiting verwijderd.");
     } catch (error) { staffToast(error.message, true); }
   }
+  // Rapportage voor jaarverantwoording.
+  var reportData = null;
+  function reportRange(kind) {
+    var now = new Date(), y = now.getFullYear(), schoolStart = now.getMonth() >= 8 ? y : y - 1;
+    if (kind === "year") return [y + "-01-01", todayKey()];
+    if (kind === "lastyear") return [(y - 1) + "-01-01", (y - 1) + "-12-31"];
+    if (kind === "school") return [schoolStart + "-09-01", todayKey()];
+    return [(schoolStart - 1) + "-09-01", schoolStart + "-08-31"];
+  }
+  function pct(a, b) { return b ? Math.round(100 * a / b) + "%" : "–"; }
+  function nl(n) { return String(n).replace(".", ","); }
+  function reportTable(head, rows) {
+    return '<div class="report-table-wrap"><table class="report-table"><thead><tr>' + head.map(function (h) { return '<th>' + esc(h) + '</th>'; }).join("") + '</tr></thead><tbody>' +
+      (rows.length ? rows.map(function (r) { return '<tr>' + r.map(function (c) { return '<td>' + esc(c) + '</td>'; }).join("") + '</tr>'; }).join("") : '<tr><td colspan="' + head.length + '" class="quiet">Geen gegevens</td></tr>') + '</tbody></table></div>';
+  }
+  function renderReport(d) {
+    var t = d.totals, q = d.quality, b = d.borrowers, x = d.extras, m = d.demand;
+    var monthName = function (k) { var p = k.split("-"); return new Date(Number(p[0]), Number(p[1]) - 1, 15).toLocaleDateString("nl-NL", {month: "long", year: "numeric"}); };
+    var max = Math.max.apply(null, d.months.map(function (r) { return r.loans; }).concat([1]));
+    el("report-output").innerHTML =
+      '<div class="report-actions"><strong>' + esc(dateNl(d.from)) + ' t/m ' + esc(dateNl(d.to)) + '</strong><button type="button" id="report-csv" class="secondary-button"' + (d.rows.length ? "" : " disabled") + '>Download Excel (CSV)</button></div>' +
+      '<div class="staff-stats report-stats">' +
+        stat(t.loans, "Voltooide uitleningen") + stat(t.units, "Uitgeleende exemplaren") + stat(b.medewerker + b.student + b.overig, "Unieke leners") + stat(nl(t.loan_days), "Uitleendagen (gem. " + nl(t.avg_days) + " per uitlening)") +
+      '</div>' +
+      '<h3>Per product</h3>' + reportTable(["Product", "Categorie", "Uitleningen", "Exemplaren", "Exemplaar-dagen", "Bezetting"], d.products.map(function (p) { return [p.name, p.category, p.loans, p.units, nl(p.unit_days), p.occupancy === null ? "–" : nl(p.occupancy) + "%"]; })) +
+      '<p class="quiet">Bezetting = exemplaar-dagen uitgeleend gedeeld door (aantal exemplaren × dagen in de periode).</p>' +
+      '<h3>Per categorie</h3>' + reportTable(["Categorie", "Uitleningen", "Exemplaren", "Exemplaar-dagen"], d.categories.map(function (c) { return [c.name, c.loans, c.units, nl(c.unit_days)]; })) +
+      '<h3>Leners</h3>' + reportTable(["Medewerkers (@han.nl)", "Studenten (@student.han.nl)", "Overig", "Terugkerende leners"], [[b.medewerker, b.student, b.overig, b.returning]]) +
+      '<h3>Opleiding of doel</h3>' + (d.purposes.length ? reportTable(["Opleiding of doel", "Uitleningen"], d.purposes.map(function (p) { return [p.label, p.count]; })) : '<p class="quiet">Nog niet ingevuld bij uitleningen in deze periode (het veld bestaat sinds 11 december 2026).</p>') +
+      '<h3>Verloop per maand</h3><div class="report-bars">' + (d.months.length ? d.months.map(function (r) { return '<div class="report-bar"><span>' + esc(monthName(r.month)) + '</span><i style="width:' + Math.max(4, Math.round(100 * r.loans / max)) + '%"></i><b>' + r.loans + '</b></div>'; }).join("") : '<p class="quiet">Geen uitleningen.</p>') + '</div>' +
+      '<h3>Kwaliteit</h3>' + reportTable(["Op tijd ingeleverd", "Te laat", "Gem. dagen te laat", "Inname met opmerking"], [[q.on_time + " (" + pct(q.on_time, q.on_time + q.late) + ")", q.late, nl(q.avg_days_late), q.notes.length]]) +
+      (q.notes.length ? reportTable(["Reservering", "Product", "Ingeleverd", "Opmerking bij inname"], q.notes.map(function (n) { return [n.code, n.product, dateNl(n.date), n.note]; })) : "") +
+      '<h3>Vraag tegenover aanbod</h3>' + reportTable(["Geannuleerd door lener", "Geannuleerd door iXperium", "Niet meer beschikbaar bij bevestigen"], [[m.cancelled, m.rejected, m.unavailable]]) +
+      '<h3>Overig</h3>' + reportTable(["Met iPad/tablet", "Zelf aangevraagd", "Geplaatst door beheer"], [[x.with_tablet + " (" + pct(x.with_tablet, t.loans) + ")", x.by_borrower, x.by_staff]]);
+    el("report-csv") && el("report-csv").addEventListener("click", downloadReport);
+  }
+  function stat(value, label) { return '<div class="stat"><strong>' + esc(value) + '</strong><span>' + esc(label) + '</span></div>'; }
+  function dateNl(v) { return v ? new Date(v.length === 10 ? v + "T12:00:00" : v).toLocaleDateString("nl-NL", {day: "numeric", month: "long", year: "numeric"}) : ""; }
+  function dateTimeNl(v) { return v ? new Date(v).toLocaleString("nl-NL", {timeZone: "Europe/Amsterdam", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit"}) : ""; }
+  function downloadReport() {
+    if (!reportData) return;
+    var head = ["Reservering", "Naam", "E-mail", "Type lener", "Opleiding of doel", "Product", "Categorie", "Aantal", "Exemplaren", "Tablet", "Opgehaald", "Ingeleverd", "Gepland inleveren", "Dagen", "Op tijd", "Dagen te laat", "Opmerking inname", "Geplaatst door"];
+    var cell = function (v) { v = v === null || v === undefined ? "" : String(v); return /[";\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var lines = [head.join(";")].concat(reportData.rows.map(function (r) {
+      return [r.code, r.name, r.email, r.type, r.purpose, r.product, r.category, r.quantity, r.units, r.tablet, dateTimeNl(r.picked_up), dateTimeNl(r.returned), dateTimeNl(r.planned_return), nl(r.days), r.on_time ? "ja" : "nee", nl(r.days_late), r.note, r.placed_by].map(cell).join(";");
+    }));
+    var blob = new Blob(["\ufeff" + lines.join("\r\n")], {type: "text/csv;charset=utf-8"});
+    var a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "uitleenrapportage-" + reportData.from + "-tm-" + reportData.to + ".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+  }
+  async function loadReport(form) {
+    var from = form.elements.from.value, to = form.elements.to.value;
+    if (!from || !to || to < from) return staffToast("Kies een geldige periode.", true);
+    el("report-output").innerHTML = '<p class="quiet">Overzicht laden…</p>';
+    try {
+      var data = await api("/api/staff/requests?view=report&from=" + from + "&to=" + to);
+      if (data.error) throw new Error(data.error);
+      reportData = data; renderReport(data);
+    } catch (error) { el("report-output").innerHTML = '<p class="quiet">' + esc(error.message) + '</p>'; }
+  }
   function showTab(name) {
-    ["requests", "inventory", "closures"].forEach(function (t) {
+    ["requests", "inventory", "closures", "report"].forEach(function (t) {
       el(t + "-panel").classList.toggle("hidden", t !== name);
       el(t + "-tab").classList.toggle("active", t === name);
     });
@@ -932,6 +996,17 @@
     document.addEventListener("visibilitychange", function () { if (!document.hidden && staffReady) refreshStaff(false); });
     el("requests-tab").addEventListener("click", function () { showTab("requests"); });
     el("closures-tab").addEventListener("click", function () { showTab("closures"); renderClosures(); });
+    el("report-tab").addEventListener("click", function () {
+      showTab("report");
+      var form = el("report-form");
+      if (!form.elements.from.value) { var r = reportRange("school"); form.elements.from.value = r[0]; form.elements.to.value = r[1]; loadReport(form); }
+    });
+    el("report-form").addEventListener("submit", function (event) { event.preventDefault(); loadReport(event.target); });
+    el("report-form").addEventListener("click", function (event) {
+      var b = event.target.closest("[data-range]"); if (!b) return;
+      var r = reportRange(b.dataset.range), form = el("report-form");
+      form.elements.from.value = r[0]; form.elements.to.value = r[1]; loadReport(form);
+    });
     el("closure-form").addEventListener("submit", function (event) { event.preventDefault(); submitClosure(event.target); });
     el("closure-form").elements.whole.addEventListener("change", function (event) { el("closure-form").querySelectorAll("[data-time]").forEach(function (x) { x.classList.toggle("hidden", event.target.checked); }); });
     el("closure-form").elements.from.addEventListener("change", function (event) { var to = el("closure-form").elements.to; if (!to.value || to.value < event.target.value) to.value = event.target.value; });

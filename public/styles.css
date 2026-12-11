@@ -136,3 +136,12 @@
 .new-units{grid-column:1/-1;border-top:0;padding-top:0;margin:0}.new-booking label.unit-option{flex-direction:row;align-items:flex-start;gap:.55rem;font-weight:400;background:#fff}.new-booking label.unit-option input{width:1.1rem;height:1.1rem;padding:0;flex:none;margin-top:.1rem}.new-booking label.unit-option b{font-weight:700}
 
 #closure-form{margin:1rem 0}.closure-warning{background:#fff1ec;color:#9b3922;border-radius:.7rem;padding:.8rem 1rem;font-weight:700;font-size:.88rem}#closure-list .unit-card small{display:block}
+
+.edit-form .span-2{grid-column:1/-1}.optional{font-weight:400;color:var(--muted)}
+
+.report-form{display:flex;flex-wrap:wrap;gap:.8rem;align-items:end;background:#fff;border:1px solid var(--line);border-radius:.9rem;padding:1rem;margin:1rem 0}.report-form label{display:flex;flex-direction:column;gap:.35rem;font-weight:700;font-size:.82rem}.report-form input{border:1px solid #ddd3e3;border-radius:.55rem;padding:.55rem .6rem;font:inherit}.report-quick{display:flex;gap:.4rem;flex-wrap:wrap}
+.report-actions{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin:1rem 0}.report-stats{grid-template-columns:repeat(4,1fr)}
+#report-output h3{margin:1.6rem 0 .6rem}.report-table-wrap{overflow:auto;background:#fff;border:1px solid var(--line);border-radius:.8rem}.report-table{width:100%;border-collapse:collapse;font-size:.85rem}.report-table th,.report-table td{text-align:left;padding:.55rem .75rem;border-bottom:1px solid var(--line)}.report-table th{background:var(--soft);font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}.report-table tr:last-child td{border-bottom:0}
+.report-bars{display:grid;gap:.35rem;background:#fff;border:1px solid var(--line);border-radius:.8rem;padding:.8rem 1rem}.report-bar{display:grid;grid-template-columns:150px 1fr 40px;align-items:center;gap:.6rem;font-size:.82rem}.report-bar i{display:block;height:12px;background:var(--purple);border-radius:6px}.report-bar b{text-align:right}
+@media(max-width:620px){.report-stats{grid-template-columns:1fr 1fr}.report-bar{grid-template-columns:100px 1fr 30px}}
+.report-table-wrap+.report-table-wrap{margin-top:.6rem}

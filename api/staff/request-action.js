@@ -137,7 +137,7 @@ async function createForBorrower(req,res,staff,input){
   let result;
   try { result=await rpc('reserve_verified_request',{p_verify_hash:hash(verify),p_personal_hash:hash(personal)}); }
   catch(error){ fail(409,'De reservering kon niet worden vastgelegd.'); }
-  await db('loan_requests',{method:'PATCH',query:`id=eq.${result.request_id}`,prefer:'return=minimal',body:{created_by:staff}});
+  await db('loan_requests',{method:'PATCH',query:`id=eq.${result.request_id}`,prefer:'return=minimal',body:{created_by:staff,purpose:String(input.purpose||'').trim().slice(0,200)||null}});
   if(result.status!=='confirmed') fail(409,'Niet beschikbaar: de periode is net door iemand anders gereserveerd.');
   const what=await itemsText(result.request_id);
   const statusUrl=`${origin(req)}/?request=${personal}`;
