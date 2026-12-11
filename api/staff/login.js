@@ -27,6 +27,13 @@ async function setPassword(res, token, password) {
 
 export default handle(async(req,res)=>{
   const input = body(req);
+  // Uitloggen: sessie vervalt op de server en de cookie wordt gewist.
+  if (input.logout) {
+    const token = (req.headers.cookie || '').match(/(?:^|;\s*)ixstaff=([^;]+)/)?.[1];
+    if (token) await db('staff_sessions',{method:'DELETE',query:`token_hash=eq.${hash(token)}`});
+    res.setHeader('Set-Cookie','ixstaff=; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=0');
+    return json(res,200,{message:'Uitgelogd.'});
+  }
   if (input.reset_token) return setPassword(res, input.reset_token, input.password);
 
   const email = String(input.email||'').trim().toLowerCase(), password = String(input.password||'');

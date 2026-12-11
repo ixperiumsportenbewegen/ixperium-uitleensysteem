@@ -802,7 +802,7 @@
     html += staffSection("work-issued", "Uitgeleend", "Klik op Ingeleverd als de spullen terug zijn. Noteer eventuele schade of ontbrekende onderdelen.", issued, "issued", "Er is niets uitgeleend.");
     html += '<details class="work-section done-section"><summary>Afgerond (laatste ' + done.length + ')</summary>' + (done.length ? done.map(function (req) { return staffCard(req, "done"); }).join("") : '<p class="quiet">Nog niets afgerond.</p>') + '</details>';
     el("staff-requests").innerHTML = html;
-    el("staff-updated").textContent = "Bijgewerkt om " + new Date().toLocaleTimeString("nl-NL", {hour: "2-digit", minute: "2-digit"}) + (data.staff ? " · ingelogd als " + data.staff : "");
+    el("staff-updated").textContent = "Bijgewerkt om " + new Date().toLocaleTimeString("nl-NL", {hour: "2-digit", minute: "2-digit"});
     var todo = prepare.length + late.length + pending.length + issues.length;
     document.title = (todo ? "(" + todo + ") " : "") + "Beheer · iXperium uitleen";
   }
@@ -1112,6 +1112,15 @@
     el("closure-list").addEventListener("click", function (event) { var b = event.target.closest("[data-closure-delete]"); if (b) deleteClosure(b.dataset.closureDelete); });
     bindInventory();
     bindAccounts();
+    el("staff-logout").addEventListener("click", async function () {
+      try { await post("/api/staff/login", {logout: true}); } catch (error) { /* sessie is mogelijk al verlopen */ }
+      staffReady = false; staffMe = null;
+      if (staffTimer) { window.clearInterval(staffTimer); staffTimer = null; }
+      el("staff-dashboard").classList.add("hidden");
+      el("staff-login").classList.remove("hidden");
+      el("staff-password").value = "";
+      showFeedback("login-feedback", "Je bent uitgelogd.", false);
+    });
     el("inventory-tab").addEventListener("click", function () { loadInventory(); showTab("inventory"); });
     el("failed-mail-refresh").addEventListener("click", loadFailedMail);
     el("failed-mail-list").addEventListener("click", async function (event) {

@@ -7,7 +7,7 @@
   <title>iXperium uitleenproef</title>
   <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
   <link rel="stylesheet" href="/styles.css?v=22">
-  <script defer src="/app.js?v=28"></script>
+  <script defer src="/app.js?v=29"></script>
 </head>
 <body>
   <div class="demo-ribbon">GESLOTEN ONLINE PROEF · Materialen met voorraad zijn online aan te vragen</div>
@@ -110,7 +110,7 @@
       </form>
       <div id="staff-dashboard" class="hidden">
         <div class="dashboard-tabs"><button type="button" id="requests-tab" class="tab active">Werklijst</button><button type="button" id="inventory-tab" class="tab admin-tab">Voorraad</button><button type="button" id="closures-tab" class="tab admin-tab">Sluitingsdagen</button><button type="button" id="report-tab" class="tab admin-tab">Rapportage</button><button type="button" id="accounts-tab" class="tab admin-tab">Accounts</button></div>
-        <p id="staff-who" class="quiet staff-who"></p>
+        <p class="quiet staff-who"><span id="staff-who"></span> <button type="button" id="staff-logout" class="link-button">Uitloggen</button></p>
         <div id="requests-panel"><div class="work-toolbar"><span id="staff-updated" class="quiet"></span><span class="toolbar-buttons"><button type="button" id="staff-new-button" class="primary-button">+ Reservering plaatsen</button><button type="button" id="staff-refresh" class="secondary-button">Vernieuwen ↻</button></span></div><div id="staff-new" class="hidden"></div><div id="staff-stats" class="staff-stats"></div><div id="staff-requests" class="request-list"></div></div>
         <div id="report-panel" class="hidden">
           <div class="inv-head"><div><h2>Rapportage</h2><p class="quiet">Alle voltooide (ingeleverde) uitleningen met een ophaalmoment in de gekozen periode. Namen en e-mailadressen staan alleen in de export.</p></div></div>
