@@ -414,6 +414,7 @@
       '<label>Product <select name="product">' + options + '</select></label>' +
       '<label>Aantal <input name="quantity" type="number" min="1" max="20" value="1"></label>' +
       '<label class="tablet-edit" data-new-tablet><input name="tablet" type="checkbox" checked> iPad meegeven</label><p class="quiet hidden" data-new-tablet-note></p>' +
+      '<div class="unit-picker new-units hidden" data-new-units></div>' +
       '<label>Ophalen <input name="start" type="datetime-local" value="' + esc(day) + 'T10:00"></label>' +
       '<label>Inleveren <input name="end" type="datetime-local" value="' + esc(nextWorkday(day)) + 'T10:00"></label>' +
       '<label class="tablet-edit"><input name="mail" type="checkbox" checked> Bevestigingsmail met persoonlijke link naar de lener sturen</label>' +
@@ -426,6 +427,33 @@
     note.classList.toggle("hidden", mode !== "required");
     note.textContent = mode === "required" ? "Bij dit product gaat verplicht een tablet mee; die reserveren we automatisch." : "";
   }
+  // Specifiek exemplaar kiezen bij een product met meerdere exemplaren; bezet in de gekozen periode = uitgegrijsd.
+  var newBusy = {};
+  function renderNewUnits(form) {
+    var box = form.querySelector("[data-new-units]");
+    var product = ((staffData && staffData.products) || []).find(function (p) { return p.id === form.elements.product.value; });
+    if (!product || !product.units) { box.classList.add("hidden"); box.innerHTML = ""; form.elements.quantity.disabled = false; return; }
+    var chosen = Array.prototype.map.call(box.querySelectorAll("input:checked"), function (i) { return i.value; });
+    var busy = newBusy[product.id] || [];
+    box.innerHTML = '<strong>Specifiek exemplaar <small>(optioneel)</small></strong><small>Zonder keuze kiest het systeem een vrij exemplaar.</small>' + product.units.map(function (u) {
+      var isBusy = busy.indexOf(u.code) >= 0, on = chosen.indexOf(u.code) >= 0;
+      return '<label class="unit-option' + (isBusy ? " busy" : "") + '"><input type="checkbox" value="' + esc(u.code) + '" ' + (on ? "checked" : "") + ' ' + (isBusy && !on ? "disabled" : "") + '> <span><b>' + esc(u.code) + '</b>' + (isBusy ? ' <em>bezet</em>' : "") + '<small>' + esc(u.apps || "Geen extra apps of licenties") + '</small></span></label>';
+    }).join("");
+    box.classList.remove("hidden");
+    form.elements.quantity.disabled = chosen.length > 0;
+    if (chosen.length) form.elements.quantity.value = chosen.length;
+  }
+  async function loadNewBusy(form) {
+    var start = form.elements.start.value, end = form.elements.end.value;
+    newBusy = {};
+    if (start && end && end > start) {
+      try {
+        var data = await api("/api/availability?start=" + encodeURIComponent(new Date(start).toISOString()) + "&end=" + encodeURIComponent(new Date(end).toISOString()));
+        Object.keys(data.availability || {}).forEach(function (id) { newBusy[id] = data.availability[id].busy || []; });
+      } catch (error) { newBusy = {}; }
+    }
+    renderNewUnits(form);
+  }
   function openNewBooking() {
     var box = el("staff-new");
     if (!box.classList.contains("hidden")) { box.classList.add("hidden"); box.innerHTML = ""; return; }
@@ -433,7 +461,11 @@
     box.classList.remove("hidden");
     var form = el("new-booking-form");
     syncNewTablet(form);
-    form.elements.product.addEventListener("change", function () { syncNewTablet(form); });
+    form.elements.product.addEventListener("change", function () { syncNewTablet(form); form.querySelector("[data-new-units]").innerHTML = ""; renderNewUnits(form); });
+    form.elements.start.addEventListener("change", function () { loadNewBusy(form); });
+    form.elements.end.addEventListener("change", function () { loadNewBusy(form); });
+    form.querySelector("[data-new-units]").addEventListener("change", function () { renderNewUnits(form); });
+    loadNewBusy(form);
     form.querySelector("[data-new-cancel]").addEventListener("click", function () { box.classList.add("hidden"); box.innerHTML = ""; });
     form.addEventListener("submit", function (event) { event.preventDefault(); submitNewBooking(form); });
     form.elements.name.focus();
@@ -446,8 +478,11 @@
     button.disabled = true;
     try {
       var mode = productMode(form.elements.product.value);
+      var units = Array.prototype.map.call(form.querySelectorAll("[data-new-units] input:checked"), function (i) { return i.value; });
+      var item = {product_id: form.elements.product.value, quantity: units.length || Number(form.elements.quantity.value), tablet: mode === "optional" && form.elements.tablet.checked};
+      if (units.length) item.units = units;
       var result = await post("/api/staff/request-action", {action: "create", name: form.elements.name.value, email: form.elements.email.value,
-        items: [{product_id: form.elements.product.value, quantity: Number(form.elements.quantity.value), tablet: mode === "optional" && form.elements.tablet.checked}],
+        items: [item],
         start: new Date(start).toISOString(), end: new Date(end).toISOString(), mail: form.elements.mail.checked});
       el("staff-new").classList.add("hidden"); el("staff-new").innerHTML = "";
       staffToast("Reservering " + result.id + " geplaatst (" + result.what + ")." + (result.mailed ? " De lener heeft een bevestigingsmail gekregen." : ""));

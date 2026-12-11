@@ -33,9 +33,10 @@ export default handle(async(req,res)=>{
   const allocations=ids.length?await db('unit_allocations',{query:`select=request_id,unit_id,active,start_at,end_at&request_id=in.(${ids.join(',')})`}):[];
   const catalog=await db('catalog_products',{query:'select=id,name,tablet_mode,inventory_checked,catalog_visible,content_approved&order=sort_order.asc'});
   const names=new Map(catalog.map(p=>[p.id,p.name])), modes=new Map(catalog.map(p=>[p.id,p.tablet_mode]));
-  const usable=await db('inventory_units',{query:'select=product_id&source_status=eq.inzetbaar&temporarily_blocked=eq.false'});
+  const usable=await db('inventory_units',{query:'select=product_id,code,apps&source_status=eq.inzetbaar&temporarily_blocked=eq.false&order=code.asc'});
   const counts=usable.reduce((m,u)=>m.set(u.product_id,(m.get(u.product_id)||0)+1),new Map());
-  const products=catalog.filter(p=>p.catalog_visible&&p.content_approved&&counts.get(p.id)).map(p=>({id:p.id,name:p.name,total:counts.get(p.id),tablet_mode:p.tablet_mode}));
+  const products=catalog.filter(p=>p.catalog_visible&&p.content_approved&&counts.get(p.id)).map(p=>({id:p.id,name:p.name,total:counts.get(p.id),tablet_mode:p.tablet_mode,
+    units:counts.get(p.id)>1?usable.filter(u=>u.product_id===p.id).map(u=>({code:u.code,apps:u.apps||''})):null}));
   const unitIds=[...new Set(allocations.map(a=>a.unit_id))];
   const units=unitIds.length?await db('inventory_units',{query:`select=id,code,source_status,temporarily_blocked,updated_at&id=in.(${unitIds.join(',')})`}):[];
   const unitMap=new Map(units.map(u=>[u.id,u]));
