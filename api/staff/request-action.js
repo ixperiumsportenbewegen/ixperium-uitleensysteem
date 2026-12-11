@@ -1,4 +1,5 @@
-import {handle,json,body,requireStaff,db,rpc,sendEmail,fail,dutchDate} from '../../lib/index.js';
+import {handle,json,body,requireStaff,db,rpc,sendEmail,fail,dutchDate,period,itemList,randomToken,hash,itemsText,origin} from '../../lib/index.js';
+import crypto from 'node:crypto';
 const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail','reassign','ack_unit_issue'];
 const UNIT_ACTIONS={unit_update:'update',unit_add:'add',unit_delete:'delete'};
 const SIGNATURE='\n\nGroet,\niXperium Sport en Bewegen';
@@ -35,6 +36,7 @@ export default handle(async(req,res)=>{
     if(!result.ok) fail(result.status===401?502:(result.status>=500?502:409),data.error||'De wijziging is niet gelukt.');
     return json(res,200,{ok:true,result:data.result});
   }
+  if(input.action==='create') return createForBorrower(req,res,staff,input);
   if(!ACTIONS.includes(input.action)) fail(400,'Onbekende actie.');
   const rows=await db('loan_requests',{query:`select=id,code,borrower_name,borrower_email&code=eq.${encodeURIComponent(input.id||'')}&limit=1`});
   if(!rows.length) fail(404,'Aanvraag niet gevonden.');
@@ -105,3 +107,30 @@ export default handle(async(req,res)=>{
   }
   json(res,200,{status:r.status,prepared:r.prepared,mailed});
 });
+
+// Beheer plaatst een reservering namens een lener (live of per mail gevraagd). Daarna gedraagt die zich
+// als een reservering die de lener zelf heeft bevestigd: zelfde regels, werklijst, mails en herinneringen.
+async function createForBorrower(req,res,staff,input){
+  const {start,end}=period(input.start,input.end), items=itemList(input.items);
+  const name=String(input.name||'').trim(), email=String(input.email||'').trim().toLowerCase();
+  if(name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email)) fail(400,'Vul de naam en het HAN-e-mailadres van de lener in.');
+  const code='IX-'+crypto.randomBytes(5).toString('hex').toUpperCase();
+  const verify=randomToken(), personal=randomToken();
+  try { await rpc('pilot_create_request',{p_code:code,p_name:name,p_email:email,p_start:start,p_end:end,p_quantity:items[0].quantity,p_product:items[0].product_id,p_optional_tablet:items[0].optional_tablet,p_unit_codes:items[0].unit_codes||null,p_verify_hash:hash(verify),p_verify_expires_at:new Date(Date.now()+3600000).toISOString()}); }
+  catch(error){ fail(409,'Niet beschikbaar: er is in deze periode niet genoeg vrij (of de tablet ontbreekt).'); }
+  let result;
+  try { result=await rpc('reserve_verified_request',{p_verify_hash:hash(verify),p_personal_hash:hash(personal)}); }
+  catch(error){ fail(409,'De reservering kon niet worden vastgelegd.'); }
+  await db('loan_requests',{method:'PATCH',query:`id=eq.${result.request_id}`,prefer:'return=minimal',body:{created_by:staff}});
+  if(result.status!=='confirmed') fail(409,'Niet beschikbaar: de periode is net door iemand anders gereserveerd.');
+  const what=await itemsText(result.request_id);
+  const statusUrl=`${origin(req)}/?request=${personal}`;
+  let mailed=false;
+  if(input.mail!==false){
+    try {
+      await sendEmail(email,`Reservering bevestigd: ${code}`,`Hoi ${name},\n\nWe hebben voor je gereserveerd bij iXperium Sport en Bewegen. We leggen het voor je klaar bij de iXperium Playground.\n\nOphalen: ${dutchDate(start)}\nInleveren: ${dutchDate(end)}\nMateriaal: ${what}\n\nOphalen en inleveren gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur. Via de persoonlijke link hieronder volg je je reservering of annuleer je hem.`,statusUrl);
+      mailed=true;
+    } catch(error){ console.error('Bevestigingsmail mislukt:',code); }
+  }
+  json(res,200,{id:code,status:'confirmed',mailed,what});
+}

@@ -370,6 +370,7 @@
     if (kind === "issue") actions = btn("reassign", "Ander exemplaar kiezen", true) + btn("ack_unit_issue", "Laten staan") + btn("reject", "Annuleren") + note;
     if (actions) actions = actions.replace("<input", btn("edit", "Wijzigen") + "<input");
     if (req.unit_issue && req.unit_issue.acked) meta.push("Niet-inzetbaar exemplaar bewust laten staan" + (req.unit_issue_ack_by ? " door " + esc(req.unit_issue_ack_by) : ""));
+    if (req.created_by) meta.push("Geplaatst door " + esc(req.created_by));
     if (req.modified_at) meta.push("Gewijzigd " + esc(dayWord(req.modified_at)) + (req.modified_by ? " door " + esc(req.modified_by) : ""));
     var editing = editingId === req.id || !!(mailDraft && mailDraft.id === req.id);
     if (editingId === req.id) actions = editForm(req);
@@ -401,6 +402,58 @@
       '<label>Onderwerp <input name="subject" value="' + esc(mailDraft.subject) + '"></label>' +
       '<label>Bericht <textarea name="body" rows="11">' + esc(mailDraft.body) + '</textarea></label>' +
       '<div class="edit-buttons"><button type="submit" class="primary-button">Mail versturen</button><button type="button" class="secondary-button" data-mail-skip>Geen mail sturen</button></div></form>';
+  }
+  // Beheer plaatst zelf een reservering voor een lener (live of per mail gevraagd).
+  function newBookingForm() {
+    var products = (staffData && staffData.products) || [];
+    var day = nextWorkday(todayKey());
+    var options = products.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + (p.total ? " (" + p.total + " in totaal)" : "") + '</option>'; }).join("");
+    return '<form id="new-booking-form" class="edit-form new-booking"><h3>Reservering plaatsen voor een lener</h3><p class="quiet">De lener hoeft niets te bevestigen. De reservering komt direct bij Klaarleggen en werkt verder hetzelfde als een eigen aanvraag.</p>' +
+      '<label>Naam lener <input name="name" required maxlength="120" autocomplete="off"></label>' +
+      '<label>HAN-e-mailadres <input name="email" type="email" required placeholder="naam@han.nl of @student.han.nl" autocomplete="off"></label>' +
+      '<label>Product <select name="product">' + options + '</select></label>' +
+      '<label>Aantal <input name="quantity" type="number" min="1" max="20" value="1"></label>' +
+      '<label class="tablet-edit" data-new-tablet><input name="tablet" type="checkbox" checked> iPad meegeven</label><p class="quiet hidden" data-new-tablet-note></p>' +
+      '<label>Ophalen <input name="start" type="datetime-local" value="' + esc(day) + 'T10:00"></label>' +
+      '<label>Inleveren <input name="end" type="datetime-local" value="' + esc(nextWorkday(day)) + 'T10:00"></label>' +
+      '<label class="tablet-edit"><input name="mail" type="checkbox" checked> Bevestigingsmail met persoonlijke link naar de lener sturen</label>' +
+      '<div class="edit-buttons"><button type="submit" class="primary-button">Reservering plaatsen</button><button type="button" class="secondary-button" data-new-cancel>Annuleren</button></div></form>';
+  }
+  function syncNewTablet(form) {
+    var mode = productMode(form.elements.product.value);
+    form.querySelector("[data-new-tablet]").classList.toggle("hidden", mode !== "optional");
+    var note = form.querySelector("[data-new-tablet-note]");
+    note.classList.toggle("hidden", mode !== "required");
+    note.textContent = mode === "required" ? "Bij dit product gaat verplicht een tablet mee; die reserveren we automatisch." : "";
+  }
+  function openNewBooking() {
+    var box = el("staff-new");
+    if (!box.classList.contains("hidden")) { box.classList.add("hidden"); box.innerHTML = ""; return; }
+    box.innerHTML = newBookingForm();
+    box.classList.remove("hidden");
+    var form = el("new-booking-form");
+    syncNewTablet(form);
+    form.elements.product.addEventListener("change", function () { syncNewTablet(form); });
+    form.querySelector("[data-new-cancel]").addEventListener("click", function () { box.classList.add("hidden"); box.innerHTML = ""; });
+    form.addEventListener("submit", function (event) { event.preventDefault(); submitNewBooking(form); });
+    form.elements.name.focus();
+  }
+  async function submitNewBooking(form) {
+    var start = form.elements.start.value, end = form.elements.end.value;
+    if (!start || !end || end <= start) return staffToast("Kies een inlevermoment na het ophaalmoment.", true);
+    if ((!isOpen(start) || !isOpen(end)) && !window.confirm("Dit moment valt buiten de openingstijden (werkdagen 9.00 tot 17.00 uur). Toch plaatsen?")) return;
+    var button = form.querySelector("button[type=submit]");
+    button.disabled = true;
+    try {
+      var mode = productMode(form.elements.product.value);
+      var result = await post("/api/staff/request-action", {action: "create", name: form.elements.name.value, email: form.elements.email.value,
+        items: [{product_id: form.elements.product.value, quantity: Number(form.elements.quantity.value), tablet: mode === "optional" && form.elements.tablet.checked}],
+        start: new Date(start).toISOString(), end: new Date(end).toISOString(), mail: form.elements.mail.checked});
+      el("staff-new").classList.add("hidden"); el("staff-new").innerHTML = "";
+      staffToast("Reservering " + result.id + " geplaatst (" + result.what + ")." + (result.mailed ? " De lener heeft een bevestigingsmail gekregen." : ""));
+      staffData = await api("/api/staff/requests");
+      rerenderStaff();
+    } catch (error) { staffToast(error.message, true); button.disabled = false; }
   }
   function rerenderStaff() { if (staffData) renderStaffRequests(staffData); }
   async function submitEdit(form) {
@@ -747,6 +800,7 @@
     });
     el("staff-stats").addEventListener("click", function (event) { var b = event.target.closest("[data-jump]"); if (b && el(b.dataset.jump)) el(b.dataset.jump).scrollIntoView({behavior: "smooth", block: "start"}); });
     el("staff-refresh").addEventListener("click", function () { refreshStaff(true); });
+    el("staff-new-button").addEventListener("click", openNewBooking);
     document.addEventListener("visibilitychange", function () { if (!document.hidden && staffReady) refreshStaff(false); });
     el("requests-tab").addEventListener("click", function () { el("requests-panel").classList.remove("hidden"); el("inventory-panel").classList.add("hidden"); el("requests-tab").classList.add("active"); el("inventory-tab").classList.remove("active"); });
     bindInventory();

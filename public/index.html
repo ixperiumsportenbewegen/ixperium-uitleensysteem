@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#2d1240">
   <title>iXperium uitleenproef</title>
   <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
-  <link rel="stylesheet" href="/styles.css?v=16">
-  <script defer src="/app.js?v=22"></script>
+  <link rel="stylesheet" href="/styles.css?v=17">
+  <script defer src="/app.js?v=23"></script>
 </head>
 <body>
   <div class="demo-ribbon">GESLOTEN ONLINE PROEF · Materialen met voorraad zijn online aan te vragen</div>
@@ -100,7 +100,7 @@
       </form>
       <div id="staff-dashboard" class="hidden">
         <div class="dashboard-tabs"><button type="button" id="requests-tab" class="tab active">Werklijst</button><button type="button" id="inventory-tab" class="tab">Voorraad</button></div>
-        <div id="requests-panel"><div class="work-toolbar"><span id="staff-updated" class="quiet"></span><button type="button" id="staff-refresh" class="secondary-button">Vernieuwen ↻</button></div><div id="staff-stats" class="staff-stats"></div><div id="staff-requests" class="request-list"></div></div>
+        <div id="requests-panel"><div class="work-toolbar"><span id="staff-updated" class="quiet"></span><span class="toolbar-buttons"><button type="button" id="staff-new-button" class="primary-button">+ Reservering plaatsen</button><button type="button" id="staff-refresh" class="secondary-button">Vernieuwen ↻</button></span></div><div id="staff-new" class="hidden"></div><div id="staff-stats" class="staff-stats"></div><div id="staff-requests" class="request-list"></div></div>
         <div id="inventory-panel" class="hidden">
           <div class="inv-head"><div><h2>Voorraad</h2><p class="quiet">Gelijk aan het blad Exemplaren in de inventaris-spreadsheet. Wat je hier wijzigt, past de spreadsheet ook aan.</p></div><button type="button" id="inv-add-toggle" class="primary-button">+ Exemplaar toevoegen</button></div>
           <div id="sync-status" class="sync-status"></div>
