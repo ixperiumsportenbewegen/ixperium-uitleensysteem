@@ -1152,7 +1152,15 @@
     catch (error) { showFeedback("request-feedback", "App kon niet laden: " + error.message, true); }
     var params = new URLSearchParams(window.location.search);
     var chosen = params.get("product");
-    if (chosen && productById(chosen)) openProduct(chosen);
+    // Link vanaf de Smart Mirror: ?product=…&ophalen=JJJJ-MM-DDTUU:MM&inleveren=… (Nederlandse tijd).
+    var linkStart = params.get("ophalen"), linkEnd = params.get("inleveren"), stamp = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/;
+    var linkPeriod = stamp.test(linkStart || "") && stamp.test(linkEnd || "") && linkEnd > linkStart;
+    if (linkPeriod) { el("cat-start").value = linkStart; el("cat-end").value = linkEnd; loadCatalogAvailability(); }
+    if (chosen && productById(chosen)) {
+      openProduct(chosen);
+      // Met periode meteen naar het aanvraagformulier; de check daar meldt sluitingsdagen of bezetting.
+      if (linkPeriod) { el("start-input").value = linkStart; el("end-input").value = linkEnd; startLoan(); }
+    }
     if (params.has("verify")) {
       try { var result = await post("/api/verify", {token: params.get("verify")}); statusToken = new URL(result.status_url).searchParams.get("request"); window.history.replaceState({}, "", "/?request=" + encodeURIComponent(statusToken)); await showStatus(); window.alert(result.message); }
       catch (error) { window.alert(error.message); showView("catalog"); }

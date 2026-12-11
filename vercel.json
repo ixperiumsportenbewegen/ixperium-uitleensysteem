@@ -1,14 +1,39 @@
 {
   "version": 2,
   "framework": null,
-  "regions": ["dub1"],
+  "regions": [
+    "dub1"
+  ],
   "rewrites": [
-    { "source": "/beheer", "destination": "/index.html" }
+    {
+      "source": "/beheer",
+      "destination": "/index.html"
+    }
   ],
   "headers": [
-    { "source": "/api/(.*)", "headers": [{ "key": "Cache-Control", "value": "no-store" }] }
+    {
+      "source": "/api/(.*)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store"
+        }
+      ]
+    },
+    {
+      "source": "/api/availability",
+      "headers": [
+        {
+          "key": "Access-Control-Allow-Origin",
+          "value": "*"
+        }
+      ]
+    }
   ],
   "crons": [
-    { "path": "/api/cron/daily", "schedule": "0 7 * * 1-5" }
+    {
+      "path": "/api/cron/daily",
+      "schedule": "0 7 * * 1-5"
+    }
   ]
 }
