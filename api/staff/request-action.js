@@ -152,12 +152,12 @@ export default handle(async(req,res)=>{
 // Beheer plaatst een reservering namens een lener (live of per mail gevraagd). Daarna gedraagt die zich
 // als een reservering die de lener zelf heeft bevestigd: zelfde regels, werklijst, mails en herinneringen.
 async function createForBorrower(req,res,staff,input){
-  const {start,end}=period(input.start,input.end), items=itemList(input.items);
+  const {start,end}=period(input.start,input.end,{maxDays:null}), items=itemList(input.items);
   const name=String(input.name||'').trim(), email=String(input.email||'').trim().toLowerCase();
   if(name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email)) fail(400,'Vul de naam en het HAN-e-mailadres van de lener in.');
   const code='IX-'+crypto.randomBytes(5).toString('hex').toUpperCase();
   const verify=randomToken(), personal=randomToken();
-  try { await rpc('pilot_create_request_items',{p_code:code,p_name:name,p_email:email,p_start:start,p_end:end,p_items:items,p_verify_hash:hash(verify),p_verify_expires_at:new Date(Date.now()+3600000).toISOString()}); }
+  try { await rpc('pilot_create_request_items',{p_code:code,p_name:name,p_email:email,p_start:start,p_end:end,p_items:items,p_verify_hash:hash(verify),p_verify_expires_at:new Date(Date.now()+3600000).toISOString(),p_max_days:null}); }
   catch(error){ fail(409,'Niet beschikbaar: er is in deze periode niet genoeg vrij (of de tablet ontbreekt).'); }
   let result;
   try { result=await rpc('reserve_verified_request',{p_verify_hash:hash(verify),p_personal_hash:hash(personal)}); }

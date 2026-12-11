@@ -25,7 +25,7 @@ export default handle(async (req,res)=>{
     }
     return json(res,200,{available,without_tablet,tablet_missing,lines});
   }
-  const {start,end}=period(req.query.start,req.query.end);
+  const {start,end}=period(req.query.start,req.query.end,{maxDays:null});
   const [units,busy]=await Promise.all([bookableUnits(),busyUnitIds(start,end)]);
   const availability={};
   for(const u of units){
