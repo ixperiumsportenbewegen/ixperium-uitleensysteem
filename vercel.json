@@ -21,7 +21,7 @@
       ]
     },
     {
-      "source": "/api/availability",
+      "source": "/api/(availability|bootstrap)",
       "headers": [
         {
           "key": "Access-Control-Allow-Origin",
