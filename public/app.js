@@ -552,7 +552,8 @@
       '<label>Serienummer<input name="asset_number" maxlength="120" value="' + esc(u.asset_number || "") + '"></label>' +
       '<label>Opmerking<input name="note" maxlength="500" value="' + esc(u.note || "") + '"></label>' + warn +
       '<div class="row-actions"><button type="submit" class="primary-button">Opslaan</button><button type="button" class="secondary-button" data-inv-edit="' + esc(u.code) + '">Annuleren</button>' +
-      (u.deletable ? '<button type="button" class="secondary-button danger" data-inv-delete="' + esc(u.code) + '">Verwijderen</button>' : (u.status !== "afgevoerd" ? '<button type="button" class="secondary-button danger" data-inv-retire="' + esc(u.code) + '">Afvoeren</button>' : "")) +
+      (u.status !== "afgevoerd" ? '<button type="button" class="secondary-button danger" data-inv-retire="' + esc(u.code) + '">Afvoeren</button>' : "") +
+      '<button type="button" class="secondary-button danger" data-inv-delete="' + esc(u.code) + '" data-used="' + (u.deletable ? "" : "1") + '">Verwijderen</button>' +
       '</div></form></td></tr>';
   }
   function suggestCode(productId) {
@@ -604,7 +605,11 @@
       var edit = event.target.closest("[data-inv-edit]");
       if (edit) { invEditing = invEditing === edit.dataset.invEdit ? "" : edit.dataset.invEdit; renderInventory(); return; }
       var del = event.target.closest("[data-inv-delete]");
-      if (del && window.confirm("Exemplaar " + del.dataset.invDelete + " verwijderen? De regel verdwijnt ook uit de spreadsheet.")) unitAction("unit_delete", {code: del.dataset.invDelete}, del, del.dataset.invDelete + " is verwijderd.");
+      if (del) {
+        var used = del.dataset.used === "1";
+        var ask = "Exemplaar " + del.dataset.invDelete + " verwijderen? De regel verdwijnt ook uit de spreadsheet." + (used ? " Omdat het al eens is uitgeleend, blijft het voor de geschiedenis bewaard als afgevoerd. Lopende reserveringen verschijnen in de werklijst." : "");
+        if (window.confirm(ask)) unitAction("unit_delete", {code: del.dataset.invDelete}, del, del.dataset.invDelete + (used ? " is uit de spreadsheet gehaald en afgevoerd." : " is verwijderd."));
+      }
       var retire = event.target.closest("[data-inv-retire]");
       if (retire && window.confirm(retire.dataset.invRetire + " afvoeren? Het exemplaar blijft in de geschiedenis staan maar is niet meer te reserveren.")) unitAction("unit_update", {code: retire.dataset.invRetire, status: "afgevoerd"}, retire, retire.dataset.invRetire + " is afgevoerd.");
     });
