@@ -371,16 +371,24 @@
     }
   }
 
+  // "maar 1 van 3 vrij" of welk gekozen exemplaar bezet is, als de beschikbaarheid per product bekend is.
+  function freeNote(item) {
+    var a = availability && availability[item.product_id];
+    if (!a || a.total === null || a.total === undefined) return "";
+    var taken = (item.units || []).filter(function (c) { return (a.busy || []).indexOf(c) >= 0; });
+    if (taken.length) return taken.map(unitLabel).join(", ") + (taken.length === 1 ? " is" : " zijn") + " bezet";
+    return a.free < item.quantity ? "maar " + a.free + " van " + a.total + " vrij" : "";
+  }
   function cartProblem(items, check) {
     var lines = check.lines || [];
     var first = productById(items[0].product_id);
     if (items.length === 1) {
       if (check.without_tablet) return "Het materiaal is vrij, maar er is in deze periode geen " + tabletName(first) + " beschikbaar. Zet de " + tabletName(first) + " uit als je je eigen telefoon of tablet gebruikt, of kies een andere periode.";
       if (check.tablet_missing) return "Het materiaal is vrij, maar de bijbehorende " + tabletName(first) + " is in deze periode al uitgeleend. Zonder die tablet kan het niet mee; kies een andere periode.";
-      return "Dit is niet (in dit aantal) vrij in deze periode. Kies een andere periode of pas het aantal aan.";
+      return (first ? first.name : "Dit product") + " is niet " + (freeNote(items[0]) || "(in dit aantal) vrij") + " in deze periode. Kies een andere periode of pas het aantal aan.";
     }
     if (lines.length && lines.every(function (l) { return l.combined; })) return "Elk product is los vrij, maar er zijn niet genoeg tablets voor alles tegelijk. Zet bij een product de iPad uit, haal iets uit je mandje of kies een andere periode.";
-    var bad = lines.filter(function (l) { return !l.ok; }).map(function (l) { var p = productById(l.product_id); return (p ? p.name : l.product_id) + (l.without_tablet ? " (wel zonder iPad)" : (l.tablet_missing ? " (tablet bezet)" : "")); });
+    var bad = lines.filter(function (l) { return !l.ok; }).map(function (l) { var p = productById(l.product_id); var it = items.find(function (i) { return i.product_id === l.product_id; }); return (p ? p.name : l.product_id) + (l.without_tablet ? " (wel zonder iPad)" : (l.tablet_missing ? " (tablet bezet)" : (it && freeNote(it) ? " (" + freeNote(it) + ")" : ""))); });
     return "Niet alles is vrij in deze periode: " + bad.join(", ") + ". Pas het aantal aan, haal het uit je mandje of kies een andere periode. We reserveren alleen als alles tegelijk vrij is.";
   }
   async function submitRequest(event) {
@@ -470,7 +478,7 @@
     node.classList.toggle("error", !!error);
     node.classList.remove("hidden");
     window.clearTimeout(node._timer);
-    node._timer = window.setTimeout(function () { node.classList.add("hidden"); }, 5000);
+    node._timer = window.setTimeout(function () { node.classList.add("hidden"); }, error ? 12000 : 5000);
   }
   function timeOnly(value) { return new Date(value).toLocaleTimeString("nl-NL", {timeZone: "Europe/Amsterdam", hour: "2-digit", minute: "2-digit"}); }
   function dayWord(value) {

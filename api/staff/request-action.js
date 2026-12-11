@@ -1,4 +1,4 @@
-import {handle,json,body,staffAccount,unitNumber,needsTablet,db,rpc,sendEmail,fail,dutchDate,period,itemList,randomToken,hash,itemsText,origin} from '../../lib/index.js';
+import {handle,json,body,staffAccount,unitNumber,needsTablet,db,rpc,sendEmail,fail,dutchDate,period,itemList,randomToken,hash,itemsText,origin,unavailableText} from '../../lib/index.js';
 import crypto from 'node:crypto';
 import {sendSmtp} from '../../lib/smtp.js';
 const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail','reassign','ack_unit_issue','ack_closure'];
@@ -117,7 +117,7 @@ export default handle(async(req,res)=>{
     const items=Array.isArray(input.items)&&input.items.length?itemList(input.items):[];
     let result;
     try { result=await rpc('staff_modify_request_items',{p_request_id:request.id,p_items:items,p_start:start.toISOString(),p_end:end.toISOString(),p_staff:staff}); }
-    catch(error){ fail(409,'Wijzigen lukt niet: in deze periode zijn niet genoeg exemplaren vrij, of de reservering kan niet meer worden aangepast.'); }
+    catch(error){ const why=await unavailableText(items,start.toISOString(),end.toISOString(),{excludeRequestId:request.id}); fail(409,why||'Wijzigen lukt niet: in deze periode zijn niet genoeg exemplaren vrij, of de reservering kan niet meer worden aangepast.'); }
     const names=await productNames();
     const lines=[];
     const oldItems=itemText(result.old.items,names), newItems=itemText(result.new.items,names);
@@ -165,7 +165,7 @@ async function createForBorrower(req,res,staff,input){
   const code='IX-'+crypto.randomBytes(5).toString('hex').toUpperCase();
   const verify=randomToken(), personal=randomToken();
   try { await rpc('pilot_create_request_items',{p_code:code,p_name:name,p_email:email,p_start:start,p_end:end,p_items:items,p_verify_hash:hash(verify),p_verify_expires_at:new Date(Date.now()+3600000).toISOString(),p_max_days:null,p_allow_past:true}); }
-  catch(error){ fail(409,'Niet beschikbaar: er is in deze periode niet genoeg vrij (of de tablet ontbreekt).'); }
+  catch(error){ fail(409,(await unavailableText(items,start,end))||'Niet beschikbaar: er is in deze periode niet genoeg vrij (of de tablet ontbreekt).'); }
   let result;
   try { result=await rpc('reserve_verified_request',{p_verify_hash:hash(verify),p_personal_hash:hash(personal)}); }
   catch(error){ fail(409,'De reservering kon niet worden vastgelegd.'); }

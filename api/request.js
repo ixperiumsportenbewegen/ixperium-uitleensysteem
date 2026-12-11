@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,isOverdue,dutchDate,needsTablet,assertNotClosed,itemsText} from '../lib/index.js';
+import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,isOverdue,dutchDate,needsTablet,assertNotClosed,itemsText,unavailableText} from '../lib/index.js';
 export default handle(async(req,res)=>{
   if(req.method==='GET'){
     const token=String(req.query.token||'');
@@ -21,7 +21,7 @@ export default handle(async(req,res)=>{
   const token=randomToken(),code='IX-'+cryptoRandomCode();
   let requestId;
   try { requestId=await rpc('pilot_create_request_items',{p_code:code,p_name:name,p_email:email,p_start:start,p_end:end,p_items:items,p_verify_hash:hash(token),p_verify_expires_at:new Date(Date.now()+24*3600000).toISOString()}); }
-  catch(error){ fail(409,'Deze periode is intussen niet meer (helemaal) beschikbaar. Kies een ander moment of pas je mandje aan.'); }
+  catch(error){ const why=await unavailableText(items,start,end); fail(409,(why?why+' ':'Deze periode is intussen niet meer (helemaal) beschikbaar. ')+'Kies een ander moment of pas je mandje aan.'); }
   const purpose=String(input.purpose||'').trim().slice(0,200);
   if(purpose) await db('loan_requests',{method:'PATCH',query:`code=eq.${code}`,prefer:'return=minimal',body:{purpose}});
   const what=await itemsText(requestId);
