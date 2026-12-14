@@ -11,9 +11,9 @@ export default handle(async(req,res)=>{
   const what=await itemsText(result.request_id);
   const statusUrl=`${origin(req)}/?request=${personal}`;
   const confirmed=result.status==='confirmed';
-  const message=confirmed?'Je reservering is bevestigd. We leggen het voor je klaar bij de iXperium Playground.':'Je e-mailadres is bevestigd, maar de gevraagde periode is intussen niet meer beschikbaar.';
+  const message=confirmed?'Je reservering is bevestigd. We leggen het voor je klaar.':'Je e-mailadres is bevestigd, maar de gevraagde periode is intussen niet meer beschikbaar.';
   const details=`Ophalen: ${dutchDate(request.pickup_at)}\nInleveren: ${dutchDate(request.return_at)}\nMateriaal: ${what}`;
-  try { await sendEmail(request.borrower_email,`${confirmed?'Reservering bevestigd':'Niet meer beschikbaar'}: ${request.code}`,`Hoi ${request.borrower_name},\n\n${message}\n\n${details}\n\nOphalen en inleveren gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur. Via de persoonlijke link hieronder volg je je reservering of annuleer je hem.`,statusUrl); }
+  try { await sendEmail(request.borrower_email,`${confirmed?'Reservering bevestigd':'Niet meer beschikbaar'}: ${request.code}`,`Hoi ${request.borrower_name},\n\n${message}\n\n${details}\n\nOphalen en inleveren gebeurt meestal bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur. Is het op een andere plek, bijvoorbeeld de Algemene Receptie van de Academie Sport en Bewegen? Dan staat dat in de mail die je krijgt zodra je materiaal klaarligt. Via de persoonlijke link hieronder volg je je reservering of annuleer je hem.`,statusUrl); }
   catch(error){ console.error('Statusmail mislukt:',request.code); }
   if(confirmed) await notifyStaff(`Nieuwe reservering ${request.code}: ${await itemsText(result.request_id,true)}`,`Er is een nieuwe reservering die klaargelegd moet worden.\n\nNaam: ${request.borrower_name}\nE-mail: ${request.borrower_email}\n${details}\n\nOpen de werklijst om het klaar te leggen.`,req);
   json(res,200,{id:request.code,status:result.status,message,status_url:statusUrl});
