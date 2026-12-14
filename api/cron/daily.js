@@ -29,6 +29,8 @@ export default handle(async(req,res)=>{
       if(await remind(r,`Te laat: lever ${r.code} zo snel mogelijk in`,`Je ${await itemsText(r.id,true)} had uiterlijk ${dutchDate(r.return_at)} ingeleverd moeten worden. Wil je het zo snel mogelijk terugbrengen naar ${locationName(r.location)}? Anderen wachten erop.`,'overdue_notified_at')) sent.overdue++;
     }
   }
+  // Middagronde (na 12.00 uur): alleen herinneringen, geen tweede dagoverzicht voor de balie.
+  if(req.query?.run==='middag') return json(res,200,{ok:true,sent,digest:false});
   const line=r=>`- ${r.code} · ${r.borrower_name} · ${dutchDate(r.status==='issued'?r.return_at:r.pickup_at)}${r.location==='receptie'?' · bij Algemene Receptie':''}`;
   const toPrepare=rows.filter(r=>r.status==='confirmed' && !r.prepared_at && dayOf(r.pickup_at)<=horizon);
   const pickups=rows.filter(r=>r.status==='confirmed' && dayOf(r.pickup_at)===today);
