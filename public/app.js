@@ -527,7 +527,7 @@
     if (mailDraft && mailDraft.id === req.id) actions = mailPanel();
     var badge = req.overdue ? "Te laat" : (req.status === "confirmed" && req.prepared ? "Ligt klaar" : statusName(req.status));
     var placeTag = req.location === "receptie" && kind !== "prepare" && ["confirmed", "issued"].indexOf(req.status) !== -1 ? '<span class="location-tag" title="De lener haalt het op en levert het in bij de Algemene Receptie">📍 ' + esc(LOCATIONS.receptie.short) + '</span>' : "";
-    return '<article class="request-card kind-' + kind + '"><div class="card-top"><span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span>' + placeTag + when + '</div><h3>' + (req.kind === "workshop" ? '<span class="workshop-tag">Workshop</span> ' : "") + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + (req.kind === "workshop" ? "" : ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a>') + '<br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
+    return '<article class="request-card kind-' + kind + '" id="req-' + id + '"><div class="card-top"><span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span>' + placeTag + when + '</div><h3>' + (req.kind === "workshop" ? '<span class="workshop-tag">Workshop</span> ' : "") + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + (req.kind === "workshop" ? "" : ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a>') + '<br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
   }
   function productMode(id) {
     var p = ((staffData && staffData.products) || []).find(function (x) { return x.id === id; });
@@ -965,6 +965,20 @@
     el("staff-updated").textContent = "Bijgewerkt om " + new Date().toLocaleTimeString("nl-NL", {hour: "2-digit", minute: "2-digit"});
     var todo = prepare.length + late.length + pending.length + issues.length;
     document.title = (todo ? "(" + todo + ") " : "") + "Beheer · iXperium uitleen";
+    focusRequest();
+  }
+  // Link uit de meldingsmail: /beheer#reservering=IX-… scrolt naar die reservering en licht hem op.
+  var focusCode = "";
+  function focusRequest() {
+    if (!focusCode) return;
+    var code = focusCode; focusCode = "";
+    window.history.replaceState({}, "", "/beheer");
+    var card = document.getElementById("req-" + code);
+    if (!card) return staffToast("Reservering " + code + " staat niet (meer) in de werklijst.", true);
+    var box = card.closest("details"); if (box) box.open = true;
+    card.classList.add("focus");
+    card.scrollIntoView({behavior: "smooth", block: "center"});
+    window.setTimeout(function () { card.classList.remove("focus"); }, 6000);
   }
   async function staffAction(id, action, button) {
     if (action === "copy") { var src = staffData.requests.find(function (r) { return r.id === id; }); if (src) copyWorkshop(src); return; }
@@ -1337,6 +1351,8 @@
     } else if (params.has("request")) { statusToken = params.get("request"); await showStatus(); }
     else if (window.location.pathname === "/beheer") {
       var herstel = window.location.hash.match(/herstel=([A-Za-z0-9_-]+)/);
+      var reservering = window.location.hash.match(/reservering=([A-Za-z0-9-]{4,40})/);
+      if (reservering) focusCode = reservering[1].toUpperCase();
       if (herstel) {
         resetToken = herstel[1];
         window.history.replaceState({}, "", "/beheer");
