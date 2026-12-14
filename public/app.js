@@ -507,10 +507,11 @@
     var btn = function (action, label, primary) { return '<button type="button" class="' + (primary ? "primary-button" : "secondary-button") + '" data-staff-action="' + action + '" data-id="' + id + '">' + label + '</button>'; };
     var note = '<input type="text" class="staff-note" data-note-for="' + id + '" maxlength="300" placeholder="' + (kind === "issued" || kind === "late" ? "Opmerking bij inleveren (optioneel)" : "Reden bij annuleren (optioneel)") + '">';
     var actions = "";
+    var nextStep = '<span class="next-step">Volgende stap:</span>';
     var place = req.kind === "workshop" ? "" : '<select class="staff-location" data-location-for="' + id + '" aria-label="Plek van ophalen en inleveren" title="Waar haalt de lener het op en levert die het in? Dit komt in de mail.">' + Object.keys(LOCATIONS).map(function (k) { return '<option value="' + k + '"' + ((req.location || "playground") === k ? " selected" : "") + '>' + esc(LOCATIONS[k].option) + '</option>'; }).join("") + '</select>';
-    if (kind === "prepare") actions = place + btn("prepare", "✓ Klaargelegd", true) + btn("issue", "Meegeven") + btn("reject", "Annuleren") + note;
-    if (kind === "ready") actions = btn("issue", "✓ Meegegeven", true) + btn("unprepare", "Toch niet klaar") + btn("reject", "Annuleren") + note;
-    if (kind === "issued" || kind === "late") actions = btn("return", "✓ Ingeleverd", true) + note;
+    if (kind === "prepare") actions = nextStep + place + btn("prepare", "Klaarleggen →", true) + btn("issue", "Meegeven") + btn("reject", "Annuleren") + note;
+    if (kind === "ready") actions = nextStep + btn("issue", "Meegeven →", true) + btn("unprepare", "Toch niet klaar") + btn("reject", "Annuleren") + note;
+    if (kind === "issued" || kind === "late") actions = nextStep + btn("return", "Innemen →", true) + note;
     if (kind === "pending") actions = btn("approve", "Goedkeuren", true) + btn("reject", "Afwijzen") + note;
     if (kind === "closure") actions = btn("ack_closure", "Laten staan") + btn("reject", "Annuleren") + note;
     if (req.closure_issue && kind === "closure") meta.push((req.closure_issue.pickup ? "Ophalen" : "") + (req.closure_issue.pickup && req.closure_issue.return ? " en " : "") + (req.closure_issue.return ? (req.closure_issue.pickup ? "inleveren" : "Inleveren") : "") + " valt in sluiting" + (req.closure_issue.reason ? ": " + esc(req.closure_issue.reason) : ""));
@@ -525,9 +526,10 @@
     var editing = editingId === req.id || !!(mailDraft && mailDraft.id === req.id);
     if (editingId === req.id) actions = editForm(req);
     if (mailDraft && mailDraft.id === req.id) actions = mailPanel();
-    var badge = req.overdue ? "Te laat" : (req.status === "confirmed" && req.prepared ? "Ligt klaar" : statusName(req.status));
+    var badge = req.overdue ? "Te laat" : (req.status === "confirmed" && req.prepared ? "✓ Ligt klaar" : (req.status === "confirmed" ? "✓ Bevestigd" : statusName(req.status)));
+    var badgeClass = req.overdue ? "overdue" : (req.status === "confirmed" ? (req.prepared ? "ready" : "done-step") : "");
     var placeTag = req.location === "receptie" && kind !== "prepare" && ["confirmed", "issued"].indexOf(req.status) !== -1 ? '<span class="location-tag" title="De lener haalt het op en levert het in bij de Algemene Receptie">📍 ' + esc(LOCATIONS.receptie.short) + '</span>' : "";
-    return '<article class="request-card kind-' + kind + '" id="req-' + id + '"><div class="card-top"><span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span>' + placeTag + when + '</div><h3>' + (req.kind === "workshop" ? '<span class="workshop-tag">Workshop</span> ' : "") + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + (req.kind === "workshop" ? "" : ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a>') + '<br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
+    return '<article class="request-card kind-' + kind + '" id="req-' + id + '"><div class="card-top"><span class="status-badge ' + badgeClass + '">' + esc(badge) + '</span>' + placeTag + when + '</div><h3>' + (req.kind === "workshop" ? '<span class="workshop-tag">Workshop</span> ' : "") + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + (req.kind === "workshop" ? "" : ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a>') + '<br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
   }
   function productMode(id) {
     var p = ((staffData && staffData.products) || []).find(function (x) { return x.id === id; });
@@ -955,11 +957,11 @@
     var html = "";
     if (closureList.length) html += staffSection("work-closure", "Valt in sluitingsperiode", "Het ophaal- of inlevermoment valt in een periode dat de balie dicht is. Wijzig de reservering (en mail de lener) of laat het bewust staan.", closureList, "closure", "");
     if (issues.length) html += staffSection("work-issue", "Exemplaar niet inzetbaar", "Een gereserveerd exemplaar staat niet meer op inzetbaar (bijv. kapot). Kies een ander exemplaar, wijzig de reservering of laat het bewust staan als het op tijd hersteld is.", issues, "issue", "");
-    if (late.length) html += staffSection("work-late", "Te laat", "Neem contact op met de lener. Klik op Ingeleverd zodra de spullen terug zijn.", late, "late", "");
+    if (late.length) html += staffSection("work-late", "Te laat", "Neem contact op met de lener. Klik op Innemen zodra de spullen terug zijn.", late, "late", "");
     if (pending.length) html += staffSection("work-pending", "Te beoordelen", "Aanvragen van vóór de nieuwe werkwijze.", pending, "pending", "");
-    html += staffSection("work-prepare", "Klaarleggen", "Pak de genoemde exemplaren, controleer of alles compleet en opgeladen is en klik op Klaargelegd. De lener krijgt dan een mail.", prepare, "prepare", "Niets klaar te leggen.");
-    html += staffSection("work-ready", "Klaar om op te halen", "Klik op Meegegeven zodra de lener de spullen heeft opgehaald.", ready, "ready", "Er ligt niets klaar.");
-    html += staffSection("work-issued", "Uitgeleend", "Klik op Ingeleverd als de spullen terug zijn. Noteer eventuele schade of ontbrekende onderdelen.", issued, "issued", "Er is niets uitgeleend.");
+    html += staffSection("work-prepare", "Klaarleggen", "Pak de genoemde exemplaren, controleer of alles compleet en opgeladen is en klik op Klaarleggen. De lener krijgt dan een mail dat het klaarligt.", prepare, "prepare", "Niets klaar te leggen.");
+    html += staffSection("work-ready", "Klaar om op te halen", "Klik op Meegeven zodra de lener de spullen heeft opgehaald.", ready, "ready", "Er ligt niets klaar.");
+    html += staffSection("work-issued", "Uitgeleend", "Klik op Innemen als de spullen terug zijn. Noteer eventuele schade of ontbrekende onderdelen.", issued, "issued", "Er is niets uitgeleend.");
     html += '<details class="work-section done-section"><summary>Afgerond (laatste ' + done.length + ')</summary>' + (done.length ? done.map(function (req) { return staffCard(req, "done"); }).join("") : '<p class="quiet">Nog niets afgerond.</p>') + '</details>';
     el("staff-requests").innerHTML = html;
     el("staff-updated").textContent = "Bijgewerkt om " + new Date().toLocaleTimeString("nl-NL", {hour: "2-digit", minute: "2-digit"});

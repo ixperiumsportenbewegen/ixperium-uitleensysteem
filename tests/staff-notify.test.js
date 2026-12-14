@@ -50,3 +50,12 @@ test('interne mail zonder lenersvoettekst en met Reply-To naar de lener', async 
     if (oldPassword === undefined) delete process.env.GMAIL_APP_PASSWORD; else process.env.GMAIL_APP_PASSWORD = oldPassword;
   }
 });
+
+test('bevestigingsmail aan de lener bevat samenvatting en standaard ophaalplek', async () => {
+  const {borrowerConfirmedMail} = await import('../lib/index.js');
+  const mail = borrowerConfirmedMail({code:'IX-ABC123', name:'Sam', items:{inline:'2× Meta Quest 3, 1× NEX Playground', list:'\n- 2× Meta Quest 3\n- 1× NEX Playground'},
+    pickup:'2026-12-15T09:00:00Z', ret:'2026-12-17T15:00:00Z'});
+  assert.equal(mail.subject, 'Reservering bevestigd: 2× Meta Quest 3, 1× NEX Playground (IX-ABC123)');
+  for (const part of ['Hoi Sam,', 'Reservering: IX-ABC123', 'Materiaal:\n- 2× Meta Quest 3', 'Ophalen: dinsdag 15 december', 'Inleveren: donderdag 17 december',
+    'Plek: de iXperium Playground', 'Algemene Receptie', 'HAN-pas']) assert.ok(mail.text.includes(part), part);
+});
