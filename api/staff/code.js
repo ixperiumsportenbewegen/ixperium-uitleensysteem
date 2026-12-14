@@ -19,7 +19,7 @@ export default handle(async(req,res)=>{
   // De link staat achter # zodat hij niet in serverlogs komt. Niet via de outbox, want daar zou de link bewaard blijven.
   const link = `${origin(req)}/beheer#herstel=${token}`;
   try {
-    await sendSmtp({to:email,subject:'Wachtwoord instellen voor iXperium-beheer',text:
+    await sendSmtp({to:email,footer:'account',subject:'Wachtwoord instellen voor iXperium-beheer',text:
       `Je hebt gevraagd om een (nieuw) wachtwoord voor het beheer van het iXperium-uitleensysteem.\n\n`+
       `Open deze link om een wachtwoord in te stellen. De link is 1 uur geldig en werkt één keer:\n\n${link}\n\n`+
       `Heb je dit niet zelf aangevraagd? Dan kun je deze mail negeren. Je huidige wachtwoord blijft dan gewoon werken.`});
