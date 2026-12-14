@@ -195,3 +195,5 @@ body:has(.cart-bar:not(.hidden)) main{padding-bottom:7rem}
 .location-tag{display:inline-block;background:#ffe3d6;color:#8a2c00;border-radius:99px;padding:.15rem .6rem;font-size:.76rem;font-weight:800;margin-right:auto;margin-left:.4rem}
 
 .request-card.focus{box-shadow:0 0 0 4px #f6f01d,0 12px 28px #662a8830;transition:box-shadow .3s}
+
+.status-badge.done-step{background:var(--purple);color:#fff}.status-badge.ready{background:#e6f5ff;color:#0d5a85}.next-step{align-self:center;font-size:.72rem;font-weight:800;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
