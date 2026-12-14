@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,isOverdue,dutchDate,needsTablet,locationName,assertNotClosed,itemsText,unavailableText} from '../lib/index.js';
+import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,borrowerOverdue,dutchDate,needsTablet,locationName,assertNotClosed,itemsText,unavailableText} from '../lib/index.js';
 export default handle(async(req,res)=>{
   if(req.method==='GET'){
     const token=String(req.query.token||'');
@@ -11,7 +11,7 @@ export default handle(async(req,res)=>{
     const names=items.length?await db('catalog_products',{query:`select=id,name,tablet_mode&id=in.(${items.map(i=>encodeURIComponent(i.product_id)).join(',')})`}):[];
     return json(res,200,{request:{id:r.code,name:r.borrower_name,start:r.pickup_at,end:r.return_at,status:r.status,
       prepared:!!r.prepared_at,location:r.location||'playground',location_name:locationName(r.location),issued_at:r.issued_at,returned_at:r.returned_at,note:r.status==='rejected'?r.staff_note:'',
-      overdue:isOverdue(r),items:items.map(x=>{const p=names.find(n=>n.id===x.product_id)||{};return {name:p.name||x.product_id,quantity:x.quantity,tablet:needsTablet(p.tablet_mode,x.optional_tablet),units:x.unit_codes||[]};}),units:[]}});
+      overdue:borrowerOverdue(r),items:items.map(x=>{const p=names.find(n=>n.id===x.product_id)||{};return {name:p.name||x.product_id,quantity:x.quantity,tablet:needsTablet(p.tablet_mode,x.optional_tablet),units:x.unit_codes||[]};}),units:[]}});
   }
   const input=body(req),{start,end}=period(input.start,input.end,{openingHours:true}),items=itemList(input.items);
   await assertNotClosed(start,end);

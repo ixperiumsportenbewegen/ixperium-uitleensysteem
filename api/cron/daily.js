@@ -1,5 +1,5 @@
 // Dagelijkse ronde (werkdagen, 's ochtends): herinneringen aan leners en een dagoverzicht voor de balie.
-import {handle,json,db,sendEmail,notifyStaff,fail,dutchDate,amsterdamParts,itemsText,locationName} from '../../lib/index.js';
+import {handle,json,db,sendEmail,notifyStaff,fail,dutchDate,amsterdamParts,itemsText,locationName,borrowerOverdue} from '../../lib/index.js';
 
 function nextWorkdayEnd(now){
   const d=new Date(now);
@@ -25,7 +25,7 @@ export default handle(async(req,res)=>{
     if(r.status==='issued' && !r.return_reminder_at && new Date(r.return_at)>=now && dayOf(r.return_at)<=horizon){
       if(await remind(r,`Herinnering: inleveren ${r.code}`,`Een herinnering: lever je ${await itemsText(r.id,true)} uiterlijk ${dutchDate(r.return_at)} in bij ${locationName(r.location)} (werkdagen 9.00 tot 17.00 uur).`,'return_reminder_at')) sent.return++;
     }
-    if(r.status==='issued' && new Date(r.return_at)<now && (!r.overdue_notified_at || dayOf(r.overdue_notified_at)<today)){
+    if(borrowerOverdue(r,now) && (!r.overdue_notified_at || dayOf(r.overdue_notified_at)<today)){
       if(await remind(r,`Te laat: lever ${r.code} zo snel mogelijk in`,`Je ${await itemsText(r.id,true)} had uiterlijk ${dutchDate(r.return_at)} ingeleverd moeten worden. Wil je het zo snel mogelijk terugbrengen naar ${locationName(r.location)}? Anderen wachten erop.`,'overdue_notified_at')) sent.overdue++;
     }
   }
