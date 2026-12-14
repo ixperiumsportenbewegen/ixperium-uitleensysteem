@@ -1,4 +1,4 @@
-import {handle,json,body,staffAccount,unitNumber,needsTablet,db,rpc,sendEmail,fail,dutchDate,period,itemList,randomToken,hash,itemsText,origin,unavailableText} from '../../lib/index.js';
+import {handle,json,body,staffAccount,unitNumber,needsTablet,db,rpc,sendEmail,fail,dutchDate,period,itemList,randomToken,hash,itemsText,origin,unavailableText,locationKey,locationName} from '../../lib/index.js';
 import crypto from 'node:crypto';
 import {sendSmtp} from '../../lib/smtp.js';
 const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail','reassign','ack_unit_issue','ack_closure'];
@@ -135,10 +135,19 @@ export default handle(async(req,res)=>{
   let r;
   try { r=await rpc('staff_request_action',{p_request_id:request.id,p_action:input.action,p_staff:staff,p_note:note}); }
   catch(error){ fail(409,'Deze actie past niet (meer) bij de status van de aanvraag. Ververs de werklijst.'); }
+  // Bij Klaargelegd kiest de beheerder waar de lener het ophaalt en inlevert. Die plek geldt daarna voor alle mails.
+  let location;
+  if(input.action==='prepare'){
+    location=locationKey(input.location);
+    await db('loan_requests',{method:'PATCH',query:`id=eq.${request.id}`,prefer:'return=minimal',body:{location}});
+  } else {
+    location=(await db('loan_requests',{query:`select=location&id=eq.${request.id}`}))[0]?.location;
+  }
+  const place=locationName(location);
   const mail={
-    approve:[`Reservering bevestigd: ${r.code}`,`Je reservering is bevestigd. Je kunt je materiaal ophalen op ${dutchDate(r.pickup_at)} bij de iXperium Playground.`],
-    prepare:[`Je materiaal ligt klaar: ${r.code}`,`Je materiaal ligt klaar bij de iXperium Playground. Je kunt het ophalen op ${dutchDate(r.pickup_at)}. Neem je HAN-pas mee.`],
-    issue:[`Meegegeven: ${r.code}`,`Je hebt je materiaal opgehaald. Lever het uiterlijk ${dutchDate(r.return_at)} weer in bij de iXperium Playground (werkdagen 9.00 tot 17.00 uur). Veel plezier!`],
+    approve:[`Reservering bevestigd: ${r.code}`,`Je reservering is bevestigd. Je kunt je materiaal ophalen op ${dutchDate(r.pickup_at)} bij ${place}.`],
+    prepare:[`Je materiaal ligt klaar: ${r.code}`,`Je materiaal ligt klaar. Je kunt het ophalen op ${dutchDate(r.pickup_at)} bij ${place}. Neem je HAN-pas mee.\n\nInleveren doe je ook bij ${place}, uiterlijk ${dutchDate(r.return_at)}.`],
+    issue:[`Meegegeven: ${r.code}`,`Je hebt je materiaal opgehaald. Lever het uiterlijk ${dutchDate(r.return_at)} weer in bij ${place} (werkdagen 9.00 tot 17.00 uur). Veel plezier!`],
     return:[`Ingeleverd: ${r.code}`,`Bedankt! We hebben je materiaal weer ontvangen.`],
     reject:[`Reservering geannuleerd: ${r.code}`,`Je aanvraag of reservering is helaas door iXperium geannuleerd.${note?`\n\nReden: ${note}`:''}\n\nHeb je vragen? Beantwoord dan deze mail.`]
   }[input.action];
@@ -181,7 +190,7 @@ async function createForBorrower(req,res,staff,input){
   if(input.mail!==false){
     try {
       if(alreadyOut) await sendEmail(email,`Meegegeven: ${code}`,`Hoi ${name},\n\nWe hebben vastgelegd dat je materiaal van iXperium Sport en Bewegen hebt meegekregen.\n\nMeegekregen: ${dutchDate(start)}\nInleveren: uiterlijk ${dutchDate(end)}\nMateriaal: ${what}\n\nInleveren gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur. Via de persoonlijke link hieronder bekijk je je lening.`,statusUrl);
-      else await sendEmail(email,`Reservering bevestigd: ${code}`,`Hoi ${name},\n\nWe hebben voor je gereserveerd bij iXperium Sport en Bewegen. We leggen het voor je klaar bij de iXperium Playground.\n\nOphalen: ${dutchDate(start)}\nInleveren: ${dutchDate(end)}\nMateriaal: ${what}\n\nOphalen en inleveren gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur. Via de persoonlijke link hieronder volg je je reservering of annuleer je hem.`,statusUrl);
+      else await sendEmail(email,`Reservering bevestigd: ${code}`,`Hoi ${name},\n\nWe hebben voor je gereserveerd bij iXperium Sport en Bewegen. We leggen het voor je klaar.\n\nOphalen: ${dutchDate(start)}\nInleveren: ${dutchDate(end)}\nMateriaal: ${what}\n\nOphalen en inleveren gebeurt meestal bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur. Is het op een andere plek, bijvoorbeeld de Algemene Receptie van de Academie Sport en Bewegen? Dan staat dat in de mail die je krijgt zodra je materiaal klaarligt. Via de persoonlijke link hieronder volg je je reservering of annuleer je hem.`,statusUrl);
       mailed=true;
     } catch(error){ console.error('Bevestigingsmail mislukt:',code); }
   }

@@ -1,17 +1,17 @@
 import crypto from 'node:crypto';
-import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,isOverdue,dutchDate,needsTablet,assertNotClosed,itemsText,unavailableText} from '../lib/index.js';
+import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,borrowerOverdue,dutchDate,needsTablet,locationName,assertNotClosed,itemsText,unavailableText} from '../lib/index.js';
 export default handle(async(req,res)=>{
   if(req.method==='GET'){
     const token=String(req.query.token||'');
     if(token.length<30) fail(401,'Ongeldige persoonlijke link.');
-    const rows=await db('loan_requests',{query:`select=id,code,borrower_name,pickup_at,return_at,status,prepared_at,issued_at,returned_at,staff_note&personal_hash=eq.${hash(token)}&limit=1`});
+    const rows=await db('loan_requests',{query:`select=id,code,borrower_name,pickup_at,return_at,status,location,prepared_at,issued_at,returned_at,staff_note&personal_hash=eq.${hash(token)}&limit=1`});
     if(!rows.length) fail(404,'Aanvraag niet gevonden.');
     const r=rows[0];
     const items=await db('loan_request_items',{query:`select=product_id,quantity,optional_tablet,unit_codes&request_id=eq.${r.id}`});
     const names=items.length?await db('catalog_products',{query:`select=id,name,tablet_mode&id=in.(${items.map(i=>encodeURIComponent(i.product_id)).join(',')})`}):[];
     return json(res,200,{request:{id:r.code,name:r.borrower_name,start:r.pickup_at,end:r.return_at,status:r.status,
-      prepared:!!r.prepared_at,issued_at:r.issued_at,returned_at:r.returned_at,note:r.status==='rejected'?r.staff_note:'',
-      overdue:isOverdue(r),items:items.map(x=>{const p=names.find(n=>n.id===x.product_id)||{};return {name:p.name||x.product_id,quantity:x.quantity,tablet:needsTablet(p.tablet_mode,x.optional_tablet),units:x.unit_codes||[]};}),units:[]}});
+      prepared:!!r.prepared_at,location:r.location||'playground',location_name:locationName(r.location),issued_at:r.issued_at,returned_at:r.returned_at,note:r.status==='rejected'?r.staff_note:'',
+      overdue:borrowerOverdue(r),items:items.map(x=>{const p=names.find(n=>n.id===x.product_id)||{};return {name:p.name||x.product_id,quantity:x.quantity,tablet:needsTablet(p.tablet_mode,x.optional_tablet),units:x.unit_codes||[]};}),units:[]}});
   }
   const input=body(req),{start,end}=period(input.start,input.end,{openingHours:true}),items=itemList(input.items);
   await assertNotClosed(start,end);

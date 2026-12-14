@@ -1,5 +1,5 @@
 // Dagelijkse ronde (werkdagen, 's ochtends): herinneringen aan leners en een dagoverzicht voor de balie.
-import {handle,json,db,sendEmail,notifyStaff,fail,dutchDate,amsterdamParts,itemsText} from '../../lib/index.js';
+import {handle,json,db,sendEmail,notifyStaff,fail,dutchDate,amsterdamParts,itemsText,locationName,borrowerOverdue} from '../../lib/index.js';
 
 function nextWorkdayEnd(now){
   const d=new Date(now);
@@ -15,21 +15,21 @@ export default handle(async(req,res)=>{
   const secret=process.env.CRON_SECRET;
   if(!secret || req.headers.authorization!==`Bearer ${secret}`) fail(401,'Niet toegestaan.');
   const now=new Date(), today=amsterdamParts(now).day, horizon=nextWorkdayEnd(now);
-  const rows=await db('loan_requests',{query:'select=id,code,borrower_name,borrower_email,pickup_at,return_at,status,prepared_at,pickup_reminder_at,return_reminder_at,overdue_notified_at&status=in.(confirmed,issued)&kind=eq.loan&order=pickup_at.asc&limit=500'});
+  const rows=await db('loan_requests',{query:'select=id,code,borrower_name,borrower_email,pickup_at,return_at,status,location,prepared_at,pickup_reminder_at,return_reminder_at,overdue_notified_at&status=in.(confirmed,issued)&kind=eq.loan&order=pickup_at.asc&limit=500'});
   const dayOf=iso=>amsterdamParts(iso).day;
   const sent={pickup:0,return:0,overdue:0};
   for(const r of rows){
     if(r.status==='confirmed' && !r.pickup_reminder_at && dayOf(r.pickup_at)<=horizon){
-      if(await remind(r,`Herinnering: ophalen ${r.code}`,`Een herinnering: je kunt je ${await itemsText(r.id,true)} ophalen op ${dutchDate(r.pickup_at)} bij de iXperium Playground. Kun je niet? Annuleer dan via de link in je bevestigingsmail, zodat een ander het kan gebruiken.`,'pickup_reminder_at')) sent.pickup++;
+      if(await remind(r,`Herinnering: ophalen ${r.code}`,`Een herinnering: je kunt je ${await itemsText(r.id,true)} ophalen op ${dutchDate(r.pickup_at)} bij ${locationName(r.location)}. Kun je niet? Annuleer dan via de link in je bevestigingsmail, zodat een ander het kan gebruiken.`,'pickup_reminder_at')) sent.pickup++;
     }
     if(r.status==='issued' && !r.return_reminder_at && new Date(r.return_at)>=now && dayOf(r.return_at)<=horizon){
-      if(await remind(r,`Herinnering: inleveren ${r.code}`,`Een herinnering: lever je ${await itemsText(r.id,true)} uiterlijk ${dutchDate(r.return_at)} in bij de iXperium Playground (werkdagen 9.00 tot 17.00 uur).`,'return_reminder_at')) sent.return++;
+      if(await remind(r,`Herinnering: inleveren ${r.code}`,`Een herinnering: lever je ${await itemsText(r.id,true)} uiterlijk ${dutchDate(r.return_at)} in bij ${locationName(r.location)} (werkdagen 9.00 tot 17.00 uur).`,'return_reminder_at')) sent.return++;
     }
-    if(r.status==='issued' && new Date(r.return_at)<now && (!r.overdue_notified_at || dayOf(r.overdue_notified_at)<today)){
-      if(await remind(r,`Te laat: lever ${r.code} zo snel mogelijk in`,`Je ${await itemsText(r.id,true)} had uiterlijk ${dutchDate(r.return_at)} ingeleverd moeten worden. Wil je het zo snel mogelijk terugbrengen naar de iXperium Playground? Anderen wachten erop.`,'overdue_notified_at')) sent.overdue++;
+    if(borrowerOverdue(r,now) && (!r.overdue_notified_at || dayOf(r.overdue_notified_at)<today)){
+      if(await remind(r,`Te laat: lever ${r.code} zo snel mogelijk in`,`Je ${await itemsText(r.id,true)} had uiterlijk ${dutchDate(r.return_at)} ingeleverd moeten worden. Wil je het zo snel mogelijk terugbrengen naar ${locationName(r.location)}? Anderen wachten erop.`,'overdue_notified_at')) sent.overdue++;
     }
   }
-  const line=r=>`- ${r.code} · ${r.borrower_name} · ${dutchDate(r.status==='issued'?r.return_at:r.pickup_at)}`;
+  const line=r=>`- ${r.code} · ${r.borrower_name} · ${dutchDate(r.status==='issued'?r.return_at:r.pickup_at)}${r.location==='receptie'?' · bij Algemene Receptie':''}`;
   const toPrepare=rows.filter(r=>r.status==='confirmed' && !r.prepared_at && dayOf(r.pickup_at)<=horizon);
   const pickups=rows.filter(r=>r.status==='confirmed' && dayOf(r.pickup_at)===today);
   const returns=rows.filter(r=>r.status==='issued' && dayOf(r.return_at)===today);

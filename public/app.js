@@ -18,6 +18,10 @@
     pending: "Wacht op beoordeling", proposed: "Voorstel gedaan", confirmed: "Gereserveerd",
     issued: "Opgehaald", returned: "Ingeleverd", rejected: "Geannuleerd door iXperium", cancelled: "Geannuleerd"
   };
+  var LOCATIONS = {
+    playground: {option: "Ophalen in de Playground", short: "Playground"},
+    receptie: {option: "Ophalen bij Algemene Receptie", short: "Algemene Receptie"}
+  };
   var OPENING_TEXT = "Ophalen en inleveren kan op werkdagen (ma t/m vr) tussen 9.00 en 17.00 uur.";
   var staffData = null;
   var staffTimer = null;
@@ -437,7 +441,7 @@
         cancelled: "Je hebt deze reservering geannuleerd.",
         unavailable: "De gevraagde periode was helaas niet meer vrij."
       }[req.status] || "";
-      el("status-content").innerHTML = '<span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span><h2>Reservering ' + esc(req.id) + '</h2><p>Voor ' + esc(req.name) + '. ' + esc(explain) + '</p><div class="status-detail"><div><small>Ophalen</small><strong>' + esc(dateLabel(req.start)) + '</strong></div><div><small>Inleveren</small><strong>' + esc(dateLabel(req.end)) + '</strong></div></div><h3>Materialen</h3><ul>' + req.items.map(function (item) { return '<li>' + item.quantity + '× ' + esc(item.name) + (item.tablet ? " + iXperium-iPad" : "") + (item.units && item.units.length ? " (" + esc(item.units.map(unitLabel).join(", ")) + ")" : "") + '</li>'; }).join("") + '</ul>' + units + '<p class="quiet">Ophalen en terugbrengen gebeurt bij de iXperium Playground, op werkdagen tussen 9.00 en 17.00 uur.</p><div class="status-actions">' + actions + '</div><p id="status-feedback" class="feedback" role="status"></p>';
+      el("status-content").innerHTML = '<span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span><h2>Reservering ' + esc(req.id) + '</h2><p>Voor ' + esc(req.name) + '. ' + esc(explain) + '</p><div class="status-detail"><div><small>Ophalen</small><strong>' + esc(dateLabel(req.start)) + '</strong></div><div><small>Inleveren</small><strong>' + esc(dateLabel(req.end)) + '</strong></div></div><h3>Materialen</h3><ul>' + req.items.map(function (item) { return '<li>' + item.quantity + '× ' + esc(item.name) + (item.tablet ? " + iXperium-iPad" : "") + (item.units && item.units.length ? " (" + esc(item.units.map(unitLabel).join(", ")) + ")" : "") + '</li>'; }).join("") + '</ul>' + units + '<p class="quiet">Ophalen en terugbrengen gebeurt bij ' + esc(req.location_name || "de iXperium Playground") + ', op werkdagen tussen 9.00 en 17.00 uur.</p><div class="status-actions">' + actions + '</div><p id="status-feedback" class="feedback" role="status"></p>';
     } catch (error) { el("status-content").textContent = error.message; }
   }
   async function statusAction(action) {
@@ -503,7 +507,8 @@
     var btn = function (action, label, primary) { return '<button type="button" class="' + (primary ? "primary-button" : "secondary-button") + '" data-staff-action="' + action + '" data-id="' + id + '">' + label + '</button>'; };
     var note = '<input type="text" class="staff-note" data-note-for="' + id + '" maxlength="300" placeholder="' + (kind === "issued" || kind === "late" ? "Opmerking bij inleveren (optioneel)" : "Reden bij annuleren (optioneel)") + '">';
     var actions = "";
-    if (kind === "prepare") actions = btn("prepare", "✓ Klaargelegd", true) + btn("issue", "Meegeven") + btn("reject", "Annuleren") + note;
+    var place = req.kind === "workshop" ? "" : '<select class="staff-location" data-location-for="' + id + '" aria-label="Plek van ophalen en inleveren" title="Waar haalt de lener het op en levert die het in? Dit komt in de mail.">' + Object.keys(LOCATIONS).map(function (k) { return '<option value="' + k + '"' + ((req.location || "playground") === k ? " selected" : "") + '>' + esc(LOCATIONS[k].option) + '</option>'; }).join("") + '</select>';
+    if (kind === "prepare") actions = place + btn("prepare", "✓ Klaargelegd", true) + btn("issue", "Meegeven") + btn("reject", "Annuleren") + note;
     if (kind === "ready") actions = btn("issue", "✓ Meegegeven", true) + btn("unprepare", "Toch niet klaar") + btn("reject", "Annuleren") + note;
     if (kind === "issued" || kind === "late") actions = btn("return", "✓ Ingeleverd", true) + note;
     if (kind === "pending") actions = btn("approve", "Goedkeuren", true) + btn("reject", "Afwijzen") + note;
@@ -521,7 +526,8 @@
     if (editingId === req.id) actions = editForm(req);
     if (mailDraft && mailDraft.id === req.id) actions = mailPanel();
     var badge = req.overdue ? "Te laat" : (req.status === "confirmed" && req.prepared ? "Ligt klaar" : statusName(req.status));
-    return '<article class="request-card kind-' + kind + '"><div class="card-top"><span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span>' + when + '</div><h3>' + (req.kind === "workshop" ? '<span class="workshop-tag">Workshop</span> ' : "") + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + (req.kind === "workshop" ? "" : ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a>') + '<br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
+    var placeTag = req.location === "receptie" && kind !== "prepare" && ["confirmed", "issued"].indexOf(req.status) !== -1 ? '<span class="location-tag" title="De lener haalt het op en levert het in bij de Algemene Receptie">📍 ' + esc(LOCATIONS.receptie.short) + '</span>' : "";
+    return '<article class="request-card kind-' + kind + '"><div class="card-top"><span class="status-badge ' + (req.overdue ? "overdue" : "") + '">' + esc(badge) + '</span>' + placeTag + when + '</div><h3>' + (req.kind === "workshop" ? '<span class="workshop-tag">Workshop</span> ' : "") + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + (req.kind === "workshop" ? "" : ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a>') + '<br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
   }
   function productMode(id) {
     var p = ((staffData && staffData.products) || []).find(function (x) { return x.id === id; });
@@ -972,11 +978,15 @@
     staffBusy = true;
     if (button) button.disabled = true;
     try {
-      var result = await post("/api/staff/request-action", {id: id, action: action, note: note});
+      var placeInput = action === "prepare" ? document.querySelector('[data-location-for="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]') : null;
+      var payload = {id: id, action: action, note: note};
+      if (placeInput) payload.location = placeInput.value;
+      var result = await post("/api/staff/request-action", payload);
       var labels = {approve: "Goedgekeurd", prepare: "Klaargelegd", unprepare: "Teruggezet naar klaarleggen", issue: "Meegegeven", "return": "Ingeleverd", reject: "Geannuleerd"};
       if (action === "reassign") { staffToast(id + ": ander exemplaar gekozen. De reservering staat weer bij Klaarleggen."); return; }
       if (action === "ack_closure") { staffToast(id + ": laten staan ondanks de sluiting."); return; }
       if (action === "ack_unit_issue") { staffToast(id + ": laten staan. Zorg dat het exemplaar op tijd weer inzetbaar is."); return; }
+      if (placeInput && placeInput.value === "receptie") labels.prepare = "Klaargelegd bij de Algemene Receptie";
       staffToast(labels[action] + ": " + id + (result.mailed ? ". De lener heeft een mail gekregen." : (action === "unprepare" ? "." : ". Let op: de mail aan de lener is niet verstuurd.")), !result.mailed && action !== "unprepare");
     } catch (error) { staffToast(error.message, true); }
     finally { staffBusy = false; await refreshStaff(false); }
