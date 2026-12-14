@@ -206,7 +206,7 @@ async function sendInvite(req,email,name,role,by){
   const link=`${origin(req)}/beheer#herstel=${token}`;
   const what=role==='stagiair'?'Je kunt de werklijst gebruiken: reserveringen plaatsen, klaarleggen, meegeven en innemen.':'Je hebt toegang tot alle onderdelen van het beheer.';
   try{
-    await sendSmtp({to:email,subject:'Je account voor het iXperium-uitleensysteem',text:
+    await sendSmtp({to:email,footer:'account',subject:'Je account voor het iXperium-uitleensysteem',text:
       `Hoi${name?' '+name:''},\n\n${by} heeft een account voor je aangemaakt in het beheer van het iXperium-uitleensysteem. ${what}\n\n`+
       `Open deze link om je wachtwoord te kiezen. De link is 7 dagen geldig en werkt één keer:\n\n${link}\n\n`+
       `Daarna log je in op ${origin(req)}/beheer met je e-mailadres en wachtwoord.${SIGNATURE}`});

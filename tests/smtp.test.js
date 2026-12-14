@@ -35,3 +35,10 @@ test('Gmail SMTP sends a UTF-8 message without exposing text as SMTP commands', 
     if(oldPassword===undefined) delete process.env.GMAIL_APP_PASSWORD; else process.env.GMAIL_APP_PASSWORD=oldPassword;
   }
 });
+
+test('voettekst noemt het teamadres en het iXperium in het Gymnasion', async () => {
+  const {withFooter} = await import('../lib/smtp.js');
+  const t = withFooter('Hoi Sam,\n\nTekst.');
+  assert.ok(t.includes('Heb je een vraag over deze reservering? Mail dan naar ixperium.sportenbewegen@han.nl of kom even langs bij het iXperium Sport en Bewegen (in de Work & Play in het Gymnasion).'));
+  assert.ok(!withFooter('Tekst', 'account').includes('reservering'));
+});
