@@ -315,7 +315,7 @@
     saveCart();
     renderSummary();
   }
-  // "Let op bij dit product" (blad Producten kolom U/V): opvallend blok met verplicht vinkje vóór versturen.
+  // "Let op bij dit product" (blad Producten kolom W/X): opvallend blok met verplicht vinkje vóór versturen.
   var noticeAcks = {};
   function noticeProducts() {
     return selectedItems().map(function (i) { return productById(i.product_id); }).filter(function (p) { return p && p.notice; });

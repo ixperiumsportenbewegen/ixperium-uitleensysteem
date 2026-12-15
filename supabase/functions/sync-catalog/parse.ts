@@ -72,12 +72,12 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<CatalogSnapshot>
   }
   const products: Record<string,any>[]=[];
   const productIds=new Set<string>();
-  // Kolommen U (let_op) en V (let_op_vinkje) zijn optioneel: een waarschuwing bij het reserveren met verplicht vinkje.
-  const hasNotice=text(raw(productsSheet,6,21))==='let_op';
-  if (hasNotice && text(raw(productsSheet,6,22))!=='let_op_vinkje') errors.push('Producten!V6: kolomkop moet let_op_vinkje zijn.');
+  // Kolommen W (let_op) en X (let_op_vinkje) zijn optioneel (U en V zijn berekende aantallen): een waarschuwing bij het reserveren met verplicht vinkje.
+  const hasNotice=text(raw(productsSheet,6,23))==='let_op';
+  if (hasNotice && text(raw(productsSheet,6,24))!=='let_op_vinkje') errors.push('Producten!X6: kolomkop moet let_op_vinkje zijn.');
   const imageNames=new Set<string>();
   for (let row=7;row<=productsSheet.rowCount;row++) {
-    const values=Array.from({length:hasNotice?22:20},(_,i)=>raw(productsSheet,row,i+1));
+    const values=Array.from({length:hasNotice?24:20},(_,i)=>raw(productsSheet,row,i+1));
     if (values.every(value=>value===null || value===undefined || value==='')) continue;
     const id=text(values[0]);
     if (!/^ix-[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) errors.push(`Producten!A${row}: ongeldige vaste product-ID.`);
@@ -100,9 +100,9 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<CatalogSnapshot>
     if (!catalogStatuses.has(catalogStatus)) errors.push(`Producten!N${row}: ongeldig cataloguslabel.`);
     const order=Number(values[14]);
     if (!Number.isInteger(order)) errors.push(`Producten!O${row}: sorteervolgorde moet een getal zijn.`);
-    const notice=hasNotice?text(values[20]).slice(0,600):'';
-    const noticeAck=hasNotice?text(values[21]).slice(0,300):'';
-    if (noticeAck && !notice) errors.push(`Producten!U${row}: vul ook de let_op-tekst in als er een vinkje is.`);
+    const notice=hasNotice?text(values[22]).slice(0,600):'';
+    const noticeAck=hasNotice?text(values[23]).slice(0,300):'';
+    if (noticeAck && !notice) errors.push(`Producten!W${row}: vul ook de let_op-tekst in als er een vinkje is.`);
     products.push({id,name:text(values[1]),category_id:categoryId,category_name:text(values[2]),
       featured:yes(values[3],`Producten!D${row}`,errors),one_liner:text(values[4]),description:text(values[5]),
       education:text(values[6]),image_name:image,image_url:'',youtube_url:text(values[8]),

@@ -1,5 +1,5 @@
--- "Let op bij dit product": per product een waarschuwing (blad Producten kolom U let_op) en een
--- verplicht vinkje (kolom V let_op_vinkje) dat de lener moet aanzetten voordat de aanvraag verstuurd kan worden.
+-- "Let op bij dit product": per product een waarschuwing (blad Producten kolom W let_op) en een
+-- verplicht vinkje (kolom X let_op_vinkje) dat de lener moet aanzetten voordat de aanvraag verstuurd kan worden.
 -- Leeg = geen blok. Eerste gebruik: Meta Quest 3 (wifi of 5G nodig).
 alter table public.catalog_products add column if not exists notice text not null default '';
 alter table public.catalog_products add column if not exists notice_ack text not null default '';
