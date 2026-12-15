@@ -540,11 +540,15 @@
     }
     return new Date(value).toLocaleString("nl-NL", {timeZone: "Europe/Amsterdam", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"});
   }
+  // Workshop in het iXperium: geen klaarleggen of meegeven, na bevestigd alleen Afronden. Extern: vervoer regelen.
+  function inhouse(req) { return req.kind === "workshop" && req.workshop_location === "ixperium"; }
+  function external(req) { return req.kind === "workshop" && req.workshop_location === "extern"; }
+  function externalText(req) { return "Extern" + (req.workshop_place ? ": " + req.workshop_place : ""); }
   function staffCard(req, kind) {
     var id = esc(req.id);
     var units = req.units.length ? '<div class="unit-chips">' + req.units.map(function (u) { return '<span class="unit-chip' + (u.ok === false ? " broken" : "") + '"' + (u.ok === false ? ' title="Niet inzetbaar"' : "") + '>' + esc(u.code) + (u.ok === false ? " · " + esc(STATUS_LABEL[u.status] || u.status || "niet inzetbaar") : "") + '</span>'; }).join("") + '</div>' : "";
     var items = req.items.map(function (item) { return item.quantity + "× " + esc(item.name) + (item.tablet ? " + iPad" : ""); }).join(" · ");
-    var when = kind === "issued" || kind === "late" ? '<strong class="when ' + (kind === "late" ? "late" : "") + '">Inleveren: ' + esc(dayWord(req.end)) + '</strong>' : '<strong class="when">Ophalen: ' + esc(dayWord(req.start)) + '</strong>';
+    var when = kind === "inhouse" ? '<strong class="when">Workshop: ' + esc(dayWord(req.start)) + '</strong>' : kind === "issued" || kind === "late" ? '<strong class="when ' + (kind === "late" ? "late" : "") + '">Inleveren: ' + esc(dayWord(req.end)) + '</strong>' : '<strong class="when">Ophalen: ' + esc(dayWord(req.start)) + '</strong>';
     var meta = [];
     if (req.prepared && req.status === "confirmed") meta.push("Klaargelegd" + (req.prepared_by ? " door " + esc(req.prepared_by) : ""));
     if (req.issued_at) meta.push("Meegegeven " + esc(dayWord(req.issued_at)));
@@ -562,20 +566,28 @@
     if (kind === "closure") actions = btn("ack_closure", "Laten staan") + btn("reject", "Annuleren") + note;
     if (req.closure_issue && kind === "closure") meta.push((req.closure_issue.pickup ? "Ophalen" : "") + (req.closure_issue.pickup && req.closure_issue.return ? " en " : "") + (req.closure_issue.return ? (req.closure_issue.pickup ? "inleveren" : "Inleveren") : "") + " valt in sluiting" + (req.closure_issue.reason ? ": " + esc(req.closure_issue.reason) : ""));
     if (req.closure_issue && req.closure_issue.acked) meta.push("Sluiting bewust laten staan" + (req.closure_ack_by ? " door " + esc(req.closure_ack_by) : ""));
+    if (kind === "inhouse") actions = nextStep + btn("complete", "Afronden →", true) + btn("reject", "Annuleren") + note.replace("Reden bij annuleren (optioneel)", "Opmerking bij afronden of reden bij annuleren (optioneel)");
     if (kind === "issue") actions = btn("reassign", "Ander exemplaar kiezen", true) + btn("ack_unit_issue", "Laten staan") + btn("reject", "Annuleren") + note;
     if (actions) actions = actions.replace("<input", btn("edit", "Wijzigen") + "<input");
     if (req.kind === "workshop") actions = actions.replace("<input", btn("copy", "Kopiëren") + "<input") || '<div class="status-actions">' + btn("copy", "Kopiëren naar ander moment") + '</div>';
     if (req.unit_issue && req.unit_issue.acked) meta.push("Niet-inzetbaar exemplaar bewust laten staan" + (req.unit_issue_ack_by ? " door " + esc(req.unit_issue_ack_by) : ""));
     if (req.purpose) meta.push("Opleiding/doel: " + esc(req.purpose));
+    if (inhouse(req)) meta.push("In het iXperium Sport en Bewegen");
+    if (req.kind === "workshop" && !req.workshop_location && ["confirmed", "issued"].indexOf(req.status) !== -1) meta.push("Plek nog niet gekozen (kies via Wijzigen)");
+    if (req.status === "returned" && inhouse(req)) meta = meta.map(function (m) { return m.indexOf("Ingeleverd ") === 0 ? "Afgerond " + m.slice(11) : m; });
     if (req.created_by) meta.push("Geplaatst door " + esc(req.created_by));
     if (req.modified_at) meta.push("Gewijzigd " + esc(dayWord(req.modified_at)) + (req.modified_by ? " door " + esc(req.modified_by) : ""));
     var editing = editingId === req.id || !!(mailDraft && mailDraft.id === req.id);
     if (editingId === req.id) actions = editForm(req);
     if (mailDraft && mailDraft.id === req.id) actions = mailPanel();
-    var badge = req.overdue ? "Te laat" : (req.status === "confirmed" && req.prepared ? "✓ Ligt klaar" : (req.status === "confirmed" ? "✓ Bevestigd" : statusName(req.status)));
-    var badgeClass = req.overdue ? "overdue" : (req.status === "confirmed" ? (req.prepared ? "ready" : "done-step") : "");
-    var placeTag = req.location === "receptie" && kind !== "prepare" && ["confirmed", "issued"].indexOf(req.status) !== -1 ? '<span class="location-tag" title="De lener haalt het op en levert het in bij de Algemene Receptie">📍 ' + esc(LOCATIONS.receptie.short) + '</span>' : "";
-    return '<article class="request-card kind-' + kind + '" id="req-' + id + '"><div class="card-top"><span class="status-badge ' + badgeClass + '">' + esc(badge) + '</span>' + placeTag + when + '</div><h3>' + (req.kind === "workshop" ? '<span class="workshop-tag">Workshop</span> ' : "") + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + (req.kind === "workshop" ? "" : ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a>') + '<br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
+    var finished = kind === "inhouse" && new Date(req.end) < new Date();
+    var badge = req.overdue ? "Te laat" : finished ? "Voorbij, nog afronden" : (req.status === "confirmed" && req.prepared ? "✓ Ligt klaar" : (req.status === "confirmed" ? "✓ Bevestigd" : statusName(req.status)));
+    var badgeClass = req.overdue || finished ? "overdue" : (req.status === "confirmed" ? (req.prepared ? "ready" : "done-step") : "");
+    var placeTag = req.kind !== "workshop" && req.location === "receptie" && kind !== "prepare" && ["confirmed", "issued"].indexOf(req.status) !== -1 ? '<span class="location-tag" title="De lener haalt het op en levert het in bij de Algemene Receptie">📍 ' + esc(LOCATIONS.receptie.short) + '</span>' : "";
+    if (external(req) && ["confirmed", "issued"].indexOf(req.status) !== -1) placeTag = '<span class="location-tag extern-tag" title="Workshop buiten het iXperium: denk aan vervoer van het materiaal">🚐 ' + esc(externalText(req)) + ' · vervoer regelen</span>';
+    if (external(req) && ["confirmed", "issued"].indexOf(req.status) === -1) meta.push(esc(externalText(req)));
+    var contact = req.kind === "workshop" && (req.contact_name || req.contact_email) ? ' · Collega: ' + (req.contact_email ? '<a href="mailto:' + esc(req.contact_email) + '">' + esc(req.contact_name || req.contact_email) + '</a>' : esc(req.contact_name)) : "";
+    return '<article class="request-card kind-' + kind + '" id="req-' + id + '"><div class="card-top"><span class="status-badge ' + badgeClass + '">' + esc(badge) + '</span>' + placeTag + when + '</div><h3>' + (req.kind === "workshop" ? '<span class="workshop-tag">Workshop</span> ' : "") + esc(req.name) + ' <small>' + id + '</small></h3><p>' + items + (req.kind === "workshop" ? contact : ' · <a href="mailto:' + esc(req.email) + '">' + esc(req.email) + '</a>') + '<br>' + esc(dayWord(req.start)) + ' → ' + esc(dayWord(req.end)) + '</p>' + units + (meta.length ? '<p class="quiet">' + meta.join(" · ") + '</p>' : "") + (actions ? '<div class="status-actions' + (editing ? ' edit-mode' : '') + '">' + actions + '</div>' : "") + '</article>';
   }
   function productMode(id) {
     var p = ((staffData && staffData.products) || []).find(function (x) { return x.id === id; });
@@ -659,11 +671,38 @@
     var box = document.querySelector('[data-edit-form="' + req.id + '"] [data-lines]');
     if (box) box.innerHTML = linesHtml(readLines(box), {busy: editBusy, own: req.units.map(function (u) { return u.code; })});
   }
+  // Workshopvelden: plek (iXperium of extern met adres) en collega. Gebruikt bij inplannen, kopiëren en wijzigen.
+  function workshopFieldsHtml(w) {
+    w = w || {};
+    var where = w.workshop_location || "";
+    var radio = function (value, label) { return '<label class="radio-choice"><input type="radio" name="wloc" value="' + value + '"' + (where === value ? " checked" : "") + ' required> ' + label + '</label>'; };
+    return '<fieldset class="span-2 workshop-where"><legend>Waar is de workshop?</legend>' + radio("ixperium", "In het iXperium Sport en Bewegen") + radio("extern", "Extern") +
+      '<label class="workshop-place' + (where === "extern" ? "" : " hidden") + '">Locatie <small>(optioneel)</small><input name="wplace" maxlength="200" value="' + esc(w.workshop_place || "") + '" placeholder="Bijv. OBS De Klimop, Arnhem" autocomplete="off"></label>' +
+      '<p class="quiet line-note">In het iXperium: geen klaarleggen of meegeven, alleen afronden na de workshop. Extern: klaarleggen en meegeven zoals bij een lening en de werklijst laat zien dat er vervoer nodig is.</p></fieldset>' +
+      '<label>Naam collega <small>(optioneel)</small><input name="cname" maxlength="120" value="' + esc(w.contact_name || "") + '" autocomplete="off"></label>' +
+      '<label>E-mail collega <small>(optioneel)</small><input name="cemail" type="email" maxlength="200" value="' + esc(w.contact_email || "") + '" placeholder="naam@han.nl" autocomplete="off"></label>';
+  }
+  function workshopPayload(form, payload) {
+    var where = form.querySelector("input[name=wloc]:checked");
+    payload.workshop_location = where ? where.value : "";
+    payload.workshop_place = payload.workshop_location === "extern" ? form.elements.wplace.value : "";
+    payload.contact_name = form.elements.cname.value;
+    payload.contact_email = form.elements.cemail.value;
+    return payload;
+  }
+  function bindWorkshopFields(root) {
+    root.addEventListener("change", function (event) {
+      if (event.target.name !== "wloc") return;
+      var place = event.target.closest("form").querySelector(".workshop-place");
+      if (place) place.classList.toggle("hidden", event.target.value !== "extern");
+    });
+  }
   function editForm(req) {
     var issued = req.status === "issued";
     var lines = req.items.map(function (i) { return {product_id: i.product_id, name: i.name, quantity: i.quantity, tablet: i.optional, units: i.units || []}; });
     return '<form class="edit-form" data-edit-form="' + esc(req.id) + '">' +
       (issued ? '<p class="quiet">Deze reservering is al meegegeven. Je kunt alleen het inlevermoment aanpassen.</p>' : "") +
+      (req.kind === "workshop" ? workshopFieldsHtml(req) : "") +
       '<div class="line-editor span-2" data-lines>' + linesHtml(lines, {disabled: issued, busy: editBusy, own: req.units.map(function (u) { return u.code; })}) + '</div>' +
       '<label>Ophalen <input name="start" type="datetime-local" value="' + esc(amsInput(req.start)) + '" ' + (issued ? "disabled" : "") + '></label>' +
       '<label>Inleveren <input name="end" type="datetime-local" value="' + esc(amsInput(req.end)) + '"></label>' +
@@ -676,15 +715,16 @@
       '<div class="edit-buttons"><button type="submit" class="primary-button">Mail versturen</button><button type="button" class="secondary-button" data-mail-skip>Geen mail sturen</button></div></form>';
   }
   // Beheer plaatst zelf een reservering voor een lener (live of per mail gevraagd).
-  function newBookingForm(workshop) {
+  function newBookingForm(workshop, wpreset) {
     var products = staffProducts();
     var day = nextWorkday(todayKey());
     var first = products[0] || {};
     return '<form id="new-booking-form" class="edit-form new-booking" data-kind="' + (workshop ? "workshop" : "loan") + '">' +
       (workshop
-        ? '<h3>Workshop inplannen</h3><p class="quiet">Zet het materiaal voor een eigen workshop vast. De workshop komt in de werklijst te staan zoals een reservering: klaarleggen, meegeven en inleveren. Er gaan geen mails uit.</p>' +
+        ? '<h3>Workshop inplannen</h3><p class="quiet">Zet het materiaal voor een eigen workshop vast. De workshop komt in de werklijst te staan. Er gaan geen mails uit.</p>' +
           '<label class="span-2">Naam workshop <input name="name" required maxlength="120" placeholder="Bijv. Workshop VR in de gymles" autocomplete="off"></label>' +
-          '<label class="span-2">Doelgroep of opleiding <small>(optioneel)</small><input name="purpose" maxlength="200" placeholder="Bijv. ALO jaar 1, docenten basisonderwijs" autocomplete="off"></label>'
+          '<label class="span-2">Doelgroep of opleiding <small>(optioneel)</small><input name="purpose" maxlength="200" placeholder="Bijv. ALO jaar 1, docenten basisonderwijs" autocomplete="off"></label>' +
+          workshopFieldsHtml(wpreset)
         : '<h3>Reservering plaatsen voor een lener</h3><p class="quiet">De lener hoeft niets te bevestigen. De reservering komt direct bij Klaarleggen en werkt verder hetzelfde als een eigen aanvraag. Je kunt meerdere producten in één reservering zetten.</p>' +
           '<label>Naam lener <input name="name" required maxlength="120" autocomplete="off"></label>' +
           '<label>HAN-e-mailadres <input name="email" type="email" required placeholder="naam@han.nl of @student.han.nl" autocomplete="off"></label>' +
@@ -719,6 +759,7 @@
     var pad = function (n) { return String(n).padStart(2, "0"); };
     var end = endDate.getFullYear() + "-" + pad(endDate.getMonth() + 1) + "-" + pad(endDate.getDate()) + "T" + pad(endDate.getHours()) + ":" + pad(endDate.getMinutes());
     openNewBooking(true, {name: src.name, purpose: src.purpose || "", start: start, end: end,
+      workshop: {workshop_location: src.workshop_location, workshop_place: src.workshop_place, contact_name: src.contact_name, contact_email: src.contact_email},
       lines: src.items.map(function (i) { return {product_id: i.product_id, name: i.name, quantity: i.quantity, tablet: i.optional, units: []}; })});
     el("staff-new").scrollIntoView({behavior: "smooth", block: "start"});
     staffToast("Kopie van " + src.name + " staat klaar. Kies het nieuwe moment en klik op Workshop inplannen.");
@@ -727,7 +768,7 @@
     var box = el("staff-new"), kind = workshop ? "workshop" : "loan";
     if (!box.classList.contains("hidden")) { var same = box.dataset.kind === kind; box.classList.add("hidden"); box.innerHTML = ""; if (same) return; }
     box.dataset.kind = kind;
-    box.innerHTML = newBookingForm(workshop);
+    box.innerHTML = newBookingForm(workshop, preset && preset.workshop);
     if (preset) {
       var pf = el("new-booking-form");
       pf.elements.name.value = preset.name; pf.elements.purpose.value = preset.purpose;
@@ -753,9 +794,11 @@
     try {
       var items = lineItems(form.querySelector("[data-lines]"));
       var workshop = form.dataset.kind === "workshop";
-      var result = await post("/api/staff/request-action", {action: "create", kind: workshop ? "workshop" : "loan", name: form.elements.name.value, email: workshop ? "" : form.elements.email.value,
+      var payload = {action: "create", kind: workshop ? "workshop" : "loan", name: form.elements.name.value, email: workshop ? "" : form.elements.email.value,
         items: items,
-        start: new Date(start).toISOString(), end: new Date(end).toISOString(), mail: workshop ? false : form.elements.mail.checked, purpose: form.elements.purpose.value});
+        start: new Date(start).toISOString(), end: new Date(end).toISOString(), mail: workshop ? false : form.elements.mail.checked, purpose: form.elements.purpose.value};
+      if (workshop) workshopPayload(form, payload);
+      var result = await post("/api/staff/request-action", payload);
       el("staff-new").classList.add("hidden"); el("staff-new").innerHTML = "";
       staffToast((result.kind === "workshop" ? "Workshop " : "Reservering ") + result.id + (result.status === "issued" ? " vastgelegd als meegegeven" : (result.kind === "workshop" ? " ingepland" : " geplaatst")) + " (" + result.what + ")." + (result.mailed ? " De lener heeft een bevestigingsmail gekregen." : ""));
       staffData = await api("/api/staff/requests");
@@ -952,15 +995,17 @@
   function ovRibbon(sg, lane, wStart, wEnd) {
     var r = sg.x.r, state = ovState(r), cls = ["ov-ribbon", "st-" + state];
     if (r.kind === "workshop" && state !== "returned") cls.push("st-workshop");
+    var ext = external(r) && state !== "returned";
+    if (ext) cls.push("ov-extern");
     var contL = sg.x.s < wStart, contR = sg.x.e > wEnd;
     if (contL) cls.push("cont-left");
     if (contR) cls.push("cont-right");
     var count = r.items.reduce(function (n, i) { return n + i.quantity; }, 0);
     var what = r.items.length === 1 ? r.items[0].quantity + "× " + r.items[0].name : count + " items";
     var time = contL ? "" : timeOnly(r.start) + " ";
-    var tip = r.id + " · " + (r.kind === "workshop" ? "Workshop " : "") + r.name + "\n" + (OV_STATUS[state] || r.status) + "\nOphalen: " + dayWord(r.start) + "\nInleveren: " + dayWord(r.end) + "\n" + r.items.map(function (i) { return i.quantity + "× " + i.name; }).join("\n");
+    var tip = r.id + " · " + (r.kind === "workshop" ? "Workshop " : "") + r.name + "\n" + (inhouse(r) && state === "confirmed" ? "Workshop in het iXperium, na afloop afronden" : (OV_STATUS[state] || r.status)) + (ext ? "\n🚐 " + externalText(r) + ": denk aan vervoer" : "") + (r.contact_name ? "\nCollega: " + r.contact_name : "") + "\nOphalen: " + dayWord(r.start) + "\nInleveren: " + dayWord(r.end) + "\n" + r.items.map(function (i) { return i.quantity + "× " + i.name; }).join("\n");
     return '<button type="button" class="' + cls.join(" ") + '" data-ov-open="' + esc(r.id) + '" style="grid-column:' + (sg.c0 + 1) + ' / ' + (sg.c1 + 2) + ';grid-row:' + (lane + 2) + '" title="' + esc(tip) + '">' +
-      (contL ? "‹ " : "") + '<b>' + esc(time) + esc(r.kind === "workshop" ? "Workshop " + r.name : r.name) + '</b> <span>' + esc(what) + '</span>' + (contR ? " ›" : "") + '</button>';
+      (contL ? "‹ " : "") + (ext ? '<i class="ov-van" aria-label="Extern, vervoer regelen">🚐</i> ' : "") + '<b>' + esc(time) + esc(r.kind === "workshop" ? "Workshop " + r.name : r.name) + '</b> <span>' + esc(what) + '</span>' + (contR ? " ›" : "") + '</button>';
   }
   function openFromOverview(code) {
     showTab("requests");
@@ -1042,6 +1087,7 @@
     try {
       var payload = {id: id, action: "modify", start: new Date(start).toISOString(), end: new Date(end).toISOString()};
       if (!req || req.status !== "issued") payload.items = lineItems(form.querySelector("[data-lines]"));
+      if (req && req.kind === "workshop" && form.querySelector("input[name=wloc]:checked")) workshopPayload(form, payload);
       var result = await post("/api/staff/request-action", payload);
       editingId = "";
       mailDraft = result.draft ? {id: id, subject: result.draft.subject, body: result.draft.body} : null;
@@ -1077,6 +1123,8 @@
     var hasIssue = function (r) { return r.unit_issue && !r.unit_issue.acked && (r.status === "confirmed" || r.status === "pending"); };
     var issues = requests.filter(hasIssue).sort(byStart);
     requests = requests.filter(function (r) { return !hasIssue(r) && !(r.closure_issue && !r.closure_issue.acked && r.status !== "issued"); });
+    var inhouseList = requests.filter(function (r) { return r.status === "confirmed" && inhouse(r); }).sort(byStart);
+    requests = requests.filter(function (r) { return !(r.status === "confirmed" && inhouse(r)); });
     var prepare = requests.filter(function (r) { return r.status === "confirmed" && !r.prepared; }).sort(byStart);
     var ready = requests.filter(function (r) { return r.status === "confirmed" && r.prepared; }).sort(byStart);
     var issued = requests.filter(function (r) { return r.status === "issued" && !r.overdue; }).sort(byEnd);
@@ -1094,11 +1142,12 @@
     if (pending.length) html += staffSection("work-pending", "Te beoordelen", "Aanvragen van vóór de nieuwe werkwijze.", pending, "pending", "");
     html += staffSection("work-prepare", "Klaarleggen", "Pak de genoemde exemplaren, controleer of alles compleet en opgeladen is en klik op Klaarleggen. De lener krijgt dan een mail dat het klaarligt.", prepare, "prepare", "Niets klaar te leggen.");
     html += staffSection("work-ready", "Klaar om op te halen", "Klik op Meegeven zodra de lener de spullen heeft opgehaald.", ready, "ready", "Er ligt niets klaar.");
+    if (inhouseList.length) html += staffSection("work-inhouse", "Workshops in het iXperium", "Het materiaal blijft in huis, dus klaarleggen en meegeven zijn niet nodig. Klik na de workshop op Afronden; dan komt het materiaal weer vrij.", inhouseList, "inhouse", "");
     html += staffSection("work-issued", "Uitgeleend", "Klik op Innemen als de spullen terug zijn. Noteer eventuele schade of ontbrekende onderdelen.", issued, "issued", "Er is niets uitgeleend.");
     html += '<details class="work-section done-section"><summary>Afgerond (laatste ' + done.length + ')</summary>' + (done.length ? done.map(function (req) { return staffCard(req, "done"); }).join("") : '<p class="quiet">Nog niets afgerond.</p>') + '</details>';
     el("staff-requests").innerHTML = html;
     el("staff-updated").textContent = "Bijgewerkt om " + new Date().toLocaleTimeString("nl-NL", {hour: "2-digit", minute: "2-digit"});
-    var todo = prepare.length + late.length + pending.length + issues.length;
+    var todo = prepare.length + late.length + pending.length + issues.length + inhouseList.filter(function (r) { return new Date(r.end) < new Date(); }).length;
     document.title = (todo ? "(" + todo + ") " : "") + "Beheer · iXperium uitleen";
     focusRequest();
   }
@@ -1120,10 +1169,12 @@
     if (action === "edit") { editingId = id; mailDraft = null; editBusy = {}; rerenderStaff(); var editReq = staffData.requests.find(function (r) { return r.id === id; }); if (editReq && editReq.status !== "issued") loadEditBusy(editReq); return; }
     var noteInput = document.querySelector('[data-note-for="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
     var note = noteInput ? noteInput.value.trim() : "";
-    if (action === "reject" && !window.confirm("Reservering " + id + " annuleren? De lener krijgt hiervan een mail" + (note ? " met de reden." : ".") )) return;
+    var isWorkshop = !!(staffData && staffData.requests.some(function (r) { return r.id === id && r.kind === "workshop"; }));
+    if (action === "reject" && !window.confirm(isWorkshop ? "Workshop " + id + " annuleren? Het materiaal komt weer vrij." : "Reservering " + id + " annuleren? De lener krijgt hiervan een mail" + (note ? " met de reden." : ".") )) return;
     if (action === "ack_closure" && !window.confirm("Reservering " + id + " laten staan, ook al valt hij in een sluitingsperiode? Zorg dan dat er iemand is.")) return;
     if (action === "ack_unit_issue" && !window.confirm("Reservering " + id + " laten staan met het niet-inzetbare exemplaar? Doe dit alleen als het op tijd hersteld is.")) return;
     if (action === "return" && !window.confirm("Bevestig dat " + id + " compleet is ingeleverd.")) return;
+    if (action === "complete" && !window.confirm("Workshop " + id + " afronden? Het materiaal komt daarna weer vrij voor anderen.")) return;
     staffBusy = true;
     if (button) button.disabled = true;
     try {
@@ -1131,7 +1182,9 @@
       var payload = {id: id, action: action, note: note};
       if (placeInput) payload.location = placeInput.value;
       var result = await post("/api/staff/request-action", payload);
-      var labels = {approve: "Goedgekeurd", prepare: "Klaargelegd", unprepare: "Teruggezet naar klaarleggen", issue: "Meegegeven", "return": "Ingeleverd", reject: "Geannuleerd"};
+      var labels = {approve: "Goedgekeurd", prepare: "Klaargelegd", unprepare: "Teruggezet naar klaarleggen", issue: "Meegegeven", "return": "Ingeleverd", complete: "Afgerond", reject: "Geannuleerd"};
+      var actReq = staffData && staffData.requests.find(function (r) { return r.id === id; });
+      if (actReq && actReq.kind === "workshop" && labels[action]) { staffToast(labels[action] + ": workshop " + id + "."); return; }
       if (action === "reassign") { staffToast(id + ": ander exemplaar gekozen. De reservering staat weer bij Klaarleggen."); return; }
       if (action === "ack_closure") { staffToast(id + ": laten staan ondanks de sluiting."); return; }
       if (action === "ack_unit_issue") { staffToast(id + ": laten staan. Zorg dat het exemplaar op tijd weer inzetbaar is."); return; }
@@ -1406,6 +1459,7 @@
       return {busy: editBusy, own: req ? req.units.map(function (u) { return u.code; }) : []};
     });
     bindLineEditor(el("staff-new"), function () { return {busy: newBusy, own: []}; });
+    bindWorkshopFields(el("staff-new")); bindWorkshopFields(el("staff-requests"));
     el("staff-requests").addEventListener("submit", function (event) {
       event.preventDefault();
       if (event.target.dataset.editForm) submitEdit(event.target);

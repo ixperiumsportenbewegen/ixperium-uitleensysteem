@@ -266,3 +266,15 @@ body:has(.cart-bar:not(.hidden)) main{padding-bottom:7rem}
 .notice-block p{margin:.45rem 0 .2rem;color:#3d2a00;line-height:1.5;font-size:.9rem}
 .checkout-card label.notice-ack{flex-direction:row;align-items:flex-start;gap:.6rem;margin:.7rem 0 0;font-size:.9rem;cursor:pointer}
 .checkout-card label.notice-ack input{width:22px;min-height:22px;height:22px;flex:0 0 22px;margin:0;accent-color:var(--purple)}
+
+/* Workshop: plek en vervoer */
+.extern-tag{background:#fff2b3;color:#5c4500;border:1px solid #e2b400}
+.ov-ribbon.ov-extern{border-width:2px;border-color:#c98a00}
+.ov-van{font-style:normal}
+.ov-key-plain{display:inline-flex;align-items:center}
+.workshop-where{border:1px solid var(--line);border-radius:.6rem;padding:.6rem .8rem;margin:0;display:flex;flex-wrap:wrap;gap:.4rem 1.2rem;align-items:center}
+.workshop-where legend{font-weight:700;padding:0 .3rem}
+.workshop-where .radio-choice{display:inline-flex;align-items:center;gap:.4rem;font-weight:600}
+.workshop-where .workshop-place{flex:1 1 100%}
+.workshop-where .line-note{flex:1 1 100%;margin:0}
+.workshop-where .radio-choice{flex-direction:row!important;font-size:.92rem}.workshop-where .radio-choice input{width:auto!important;min-height:0}
