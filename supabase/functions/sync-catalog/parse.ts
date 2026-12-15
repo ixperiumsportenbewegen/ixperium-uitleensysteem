@@ -78,7 +78,8 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<CatalogSnapshot>
   const imageNames=new Set<string>();
   for (let row=7;row<=productsSheet.rowCount;row++) {
     const values=Array.from({length:hasNotice?24:20},(_,i)=>raw(productsSheet,row,i+1));
-    if (values.every(value=>value===null || value===undefined || value==='')) continue;
+    // U en V (berekende aantallen) tellen niet mee voor 'lege rij'.
+    if (values.every((value,i)=>i===20 || i===21 || value===null || value===undefined || value==='')) continue;
     const id=text(values[0]);
     if (!/^ix-[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) errors.push(`Producten!A${row}: ongeldige vaste product-ID.`);
     if (productIds.has(id)) errors.push(`Producten!A${row}: dubbele product-ID.`);
