@@ -17,6 +17,7 @@ export default handle(async(req,res)=>{
   await assertNotClosed(start,end);
   const name=String(input.name||'').trim(), email=String(input.email||'').trim().toLowerCase();
   if(name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email)) fail(400,'Vul je naam en HAN-e-mailadres in.');
+  await assertNoticesAcknowledged(items,input.acks);
   if(!process.env.GMAIL_USER || !process.env.GMAIL_APP_PASSWORD) fail(503,'De e-mailbevestiging is nog niet ingericht.');
   const token=randomToken(),code='IX-'+cryptoRandomCode();
   let requestId;
@@ -30,4 +31,12 @@ export default handle(async(req,res)=>{
   catch(error){ message='De bevestigingsmail kon niet worden verzonden. Een medewerker ziet de fout en kan hem opnieuw versturen.'; }
   json(res,200,{id:code,message});
 });
+// "Let op bij dit product": zonder aangevinkte waarschuwing geen aanvraag.
+async function assertNoticesAcknowledged(items,acks){
+  const ids=[...new Set(items.map(i=>i.product_id))];
+  const rows=await db('catalog_products',{query:`select=id,name,notice&id=in.(${ids.map(encodeURIComponent).join(',')})`});
+  const given=new Set(Array.isArray(acks)?acks.map(String):[]);
+  const missing=rows.filter(r=>r.notice&&!given.has(r.id));
+  if(missing.length) fail(400,`Vink bij "Let op" aan dat je de waarschuwing voor ${missing.map(r=>r.name).join(' en ')} hebt gelezen.`);
+}
 function cryptoRandomCode(){return crypto.randomBytes(5).toString('hex').toUpperCase();}
