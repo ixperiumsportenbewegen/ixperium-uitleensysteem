@@ -156,6 +156,7 @@
     var count = selectedItems().reduce(function (n, i) { return n + i.quantity; }, 0);
     el("cart-count").textContent = count;
     el("cart-nav").classList.toggle("has-items", count > 0);
+    el("cart-nav").setAttribute("aria-label", "Mandje, " + count + (count === 1 ? " stuk" : " stuks"));
     updateCartBar();
   }
   // Zwevende balk onderin de catalogus: vanaf elk product snel naar je mandje.
@@ -188,6 +189,22 @@
     if (cartUnits() >= MAX_UNITS) { window.alert("Je kunt maximaal " + MAX_UNITS + " stuks in één aanvraag zetten."); return false; }
     selected[id] = {quantity: 1, tablet: p.tablet_mode === "optional", units: []};
     saveCart();
+    return true;
+  }
+  // Korte bevestiging na toevoegen; het mandje zelf open je via het icoon in de titelbalk.
+  function cartToast(message) {
+    var node = el("cart-toast"), nav = el("cart-nav");
+    node.textContent = message;
+    node.classList.remove("hidden");
+    window.clearTimeout(node._timer);
+    node._timer = window.setTimeout(function () { node.classList.add("hidden"); }, 2600);
+    nav.classList.remove("bump"); void nav.offsetWidth; nav.classList.add("bump");
+  }
+  function addFromCatalog(id) {
+    var p = productById(id); if (!p) return false;
+    if (selected[id]) { cartToast(p.name + " zit al in je mandje. Aantal aanpassen doe je in het mandje."); return false; }
+    if (!addToCart(id)) return false;
+    cartToast("✓ " + p.name + " staat in je mandje");
     return true;
   }
   // Heeft de lener in de catalogus al een periode gekozen, dan geldt die ook voor het mandje.
@@ -246,7 +263,7 @@
       return !only || (product.total && catAvail[product.id] && catAvail[product.id].free > 0);
     });
     el("catalog-grid").innerHTML = shown.length ? shown.map(function (product) {
-      return '<article class="product-card"><div class="product-image">' + productImage(product) + '</div><div class="product-body"><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3><p>' + esc(product.one_liner || product.description) + '</p>' + catBadge(product) + '<div class="card-actions"><button type="button" class="small-button" data-open="' + esc(product.id) + '">Bekijk product →</button>' + (product.total ? '<button type="button" class="small-button add-button' + (selected[product.id] ? " in-cart" : "") + '" data-add="' + esc(product.id) + '">' + (selected[product.id] ? "In mandje ✓" : "+ Mandje") + '</button>' : "") + '</div></div></article>';
+      return '<article class="product-card"><div class="product-image">' + productImage(product) + '</div><div class="product-body"><span class="product-category">' + esc(product.category) + '</span><h3>' + esc(product.name) + '</h3><p>' + esc(product.one_liner || product.description) + '</p>' + catBadge(product) + '<div class="card-actions"><button type="button" class="small-button" data-open="' + esc(product.id) + '">Bekijk product →</button>' + (product.total ? '<button type="button" class="small-button add-button' + (selected[product.id] ? " in-cart" : "") + '" data-add="' + esc(product.id) + '">' + (selected[product.id] ? "✓ In mandje" : "+ Mandje") + '</button>' : "") + '</div></div></article>';
     }).join("") : '<p class="quiet">Er is in deze periode niets vrij in deze categorie. Kies een andere periode of categorie.</p>';
   }
   function openProduct(id) {
@@ -263,14 +280,19 @@
     el("availability-product").innerHTML = '<div class="detail-layout"><div class="detail-image">' + productImage(product) + '</div><div class="detail-copy"><span class="product-category">' + esc(product.category) + '</span><h1>' + esc(product.name) + '</h1><p>' + esc(description) + '</p>' + education + unitOverview(product) + (tabletNote ? '<p class="tablet-note">' + esc(tabletNote) + '</p>' : "") + '</div></div>';
     var bookable = !!product.total;
     el("start-loan").disabled = !bookable;
-    el("start-loan").textContent = bookable ? (selected[id] ? "Al in je mandje · bekijk mandje →" : "In mandje en verder →") : "Online lenen volgt later";
+    setStartLoanLabel(product);
     showView("availability");
+  }
+  function setStartLoanLabel(product) {
+    var button = el("start-loan"), inCart = !!selected[product.id];
+    button.textContent = product.total ? (inCart ? "✓ In je mandje" : "+ In mandje") : "Online lenen volgt later";
+    button.classList.toggle("in-cart", inCart);
   }
   function startLoan() {
     var current = productById(currentProductId);
     if (!current || !current.total) return;
-    if (!addToCart(currentProductId)) return;
-    showView("loan");
+    addFromCatalog(currentProductId);
+    setStartLoanLabel(current);
   }
   function renderProducts() {
     var ids = Object.keys(selected).filter(function (id) { return productById(id); });
@@ -1311,7 +1333,7 @@
     el("catalog-grid").addEventListener("click", function (event) {
       var button = event.target.closest("[data-open]"); if (button) openProduct(button.dataset.open);
       var add = event.target.closest("[data-add]");
-      if (add) { if (selected[add.dataset.add]) showView("loan"); else if (addToCart(add.dataset.add)) renderCatalog(); }
+      if (add && addFromCatalog(add.dataset.add)) renderCatalog();
     });
     el("week-prev").addEventListener("click", function () { if (weekOffset > 0) { weekOffset--; loadCalendar(); } });
     el("week-next").addEventListener("click", function () { weekOffset++; loadCalendar(); });
