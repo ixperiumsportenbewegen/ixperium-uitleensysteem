@@ -94,7 +94,7 @@
 
     <section id="staff-view" class="view hidden narrow-view">
       <span class="eyebrow">Beheer</span><h1>Voor medewerkers</h1>
-      <p class="view-intro">Werklijst voor de balie: klaarleggen, meegeven en innemen.</p>
+      <p class="view-intro">Overzicht en werklijst voor de balie: klaarleggen, meegeven en innemen.</p>
       <form id="staff-login" class="panel login-panel">
         <label>E-mailadres <input id="staff-email" type="email" autocomplete="username" placeholder="naam@han.nl"></label>
         <label>Wachtwoord <input id="staff-password" type="password" autocomplete="current-password"></label>
@@ -111,9 +111,18 @@
         <p id="reset-feedback" class="feedback" role="status"></p>
       </form>
       <div id="staff-dashboard" class="hidden">
-        <div class="dashboard-tabs"><button type="button" id="requests-tab" class="tab active">Werklijst</button><button type="button" id="inventory-tab" class="tab admin-tab">Voorraad</button><button type="button" id="closures-tab" class="tab admin-tab">Sluitingsdagen</button><button type="button" id="report-tab" class="tab admin-tab">Rapportage</button><button type="button" id="accounts-tab" class="tab admin-tab">Accounts</button></div>
+        <div class="dashboard-tabs"><button type="button" id="overview-tab" class="tab active">Overzicht</button><button type="button" id="requests-tab" class="tab">Werklijst</button><button type="button" id="inventory-tab" class="tab admin-tab">Voorraad</button><button type="button" id="closures-tab" class="tab admin-tab">Sluitingsdagen</button><button type="button" id="report-tab" class="tab admin-tab">Rapportage</button><button type="button" id="accounts-tab" class="tab admin-tab">Accounts</button></div>
         <p class="quiet staff-who"><span id="staff-who"></span> <button type="button" id="staff-logout" class="link-button">Uitloggen</button></p>
-        <div id="requests-panel"><div class="work-toolbar"><span id="staff-updated" class="quiet"></span><span class="toolbar-buttons"><button type="button" id="staff-new-button" class="primary-button">+ Reservering plaatsen</button><button type="button" id="staff-workshop-button" class="secondary-button">+ Workshop inplannen</button><button type="button" id="staff-refresh" class="secondary-button">Vernieuwen ↻</button></span></div><div id="staff-new" class="hidden"></div><div id="staff-stats" class="staff-stats"></div><div id="staff-requests" class="request-list"></div></div>
+        <div id="overview-panel">
+          <div class="ov-toolbar">
+            <span class="ov-nav"><button type="button" class="secondary-button" data-ov-move="-1" aria-label="Vorige week">‹</button><button type="button" class="secondary-button" data-ov-move="0">Vandaag</button><button type="button" class="secondary-button" data-ov-move="1" aria-label="Volgende week">›</button><strong id="ov-range"></strong></span>
+            <span class="ov-views" role="group" aria-label="Weergave"><button type="button" class="chip" data-ov-weeks="4">4 weken</button><button type="button" class="chip" data-ov-weeks="2">2 weken</button><button type="button" class="chip" data-ov-weeks="1">1 week</button></span>
+          </div>
+          <div class="ov-legend"><span class="ov-key st-pending">Wacht op bevestiging</span><span class="ov-key st-confirmed">Bevestigd, nog klaarleggen</span><span class="ov-key st-prepared">Klaargelegd</span><span class="ov-key st-issued">Meegegeven</span><span class="ov-key st-late">Te laat</span><span class="ov-key st-returned">Afgerond</span><span class="ov-key st-workshop">Workshop</span><span class="ov-key ov-closed-key">Sluiting</span></div>
+          <div id="ov-calendar" class="ov-calendar"><p class="quiet">Overzicht laden…</p></div>
+          <p class="quiet">Klik op een reservering om hem in de Werklijst te openen.</p>
+        </div>
+        <div id="requests-panel" class="hidden"><div class="work-toolbar"><span id="staff-updated" class="quiet"></span><span class="toolbar-buttons"><button type="button" id="staff-new-button" class="primary-button">+ Reservering plaatsen</button><button type="button" id="staff-workshop-button" class="secondary-button">+ Workshop inplannen</button><button type="button" id="staff-refresh" class="secondary-button">Vernieuwen ↻</button></span></div><div id="staff-new" class="hidden"></div><div id="staff-stats" class="staff-stats"></div><div id="staff-requests" class="request-list"></div></div>
         <div id="report-panel" class="hidden">
           <div class="inv-head"><div><h2>Rapportage</h2><p class="quiet">Alle voltooide (ingeleverde) uitleningen met een ophaalmoment in de gekozen periode. Namen en e-mailadressen staan alleen in de export.</p></div></div>
           <form id="report-form" class="report-form">
@@ -125,11 +134,11 @@
           <div id="report-output"></div>
         </div>
         <div id="accounts-panel" class="hidden">
-          <div class="inv-head"><div><h2>Accounts</h2><p class="quiet">Wie mag in het beheer? Een beheerder kan alles. Een stagiair ziet alleen de werklijst: reserveringen plaatsen, klaarleggen, meegeven en innemen. Een nieuw account krijgt een mail om zelf een wachtwoord te kiezen.</p></div></div>
+          <div class="inv-head"><div><h2>Accounts</h2><p class="quiet">Wie mag in het beheer? Een beheerder kan alles. Een stagiair ziet alleen het overzicht en de werklijst: reserveringen plaatsen, klaarleggen, meegeven en innemen. Een nieuw account krijgt een mail om zelf een wachtwoord te kiezen.</p></div></div>
           <form id="account-form" class="edit-form new-booking">
             <label>Naam <input name="name" maxlength="120" required placeholder="Voor- en achternaam"></label>
             <label>E-mailadres <input name="email" type="email" required placeholder="naam@han.nl"></label>
-            <label>Rol <select name="role"><option value="stagiair">Stagiair (alleen werklijst)</option><option value="beheerder">Beheerder (alles)</option></select></label>
+            <label>Rol <select name="role"><option value="stagiair">Stagiair (overzicht en werklijst)</option><option value="beheerder">Beheerder (alles)</option></select></label>
             <div class="edit-buttons"><button type="submit" class="primary-button">Account aanmaken en uitnodigen</button></div>
           </form>
           <div id="account-list" class="inventory-list"></div>
