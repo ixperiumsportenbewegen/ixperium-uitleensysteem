@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#662a88">
   <title>iXperium Sport en Bewegen · Uitleensysteem</title>
   <link rel="icon" type="image/png" href="/assets/ixperium-avatar.png">
-  <link rel="stylesheet" href="/styles.css?v=30">
+  <link rel="stylesheet" href="/styles.css?v=31">
   <script defer src="/datetime-picker.js?v=1"></script>
-  <script defer src="/app.js?v=36"></script>
+  <script defer src="/app.js?v=37"></script>
 </head>
 <body>
   <header class="site-header">
@@ -19,7 +19,7 @@
     </a>
     <nav class="main-nav" aria-label="Hoofdnavigatie">
       <button type="button" data-view="catalog" class="nav-button active">Materialen lenen</button>
-      <button type="button" data-view="loan" id="cart-nav" class="nav-button cart-nav"><span aria-hidden="true">🛒</span> Mandje <span id="cart-count" class="count">0</span></button>
+      <button type="button" data-view="loan" id="cart-nav" class="nav-button cart-nav" aria-label="Mandje, 0 stuks" title="Naar je mandje"><svg class="cart-icon" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true" focusable="false"><path d="M3 4h2.2l2.1 10.2a1.6 1.6 0 0 0 1.6 1.3h8.4a1.6 1.6 0 0 0 1.6-1.2L20.6 8H6.4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="9.5" cy="19.5" r="1.5" fill="currentColor"/><circle cx="17" cy="19.5" r="1.5" fill="currentColor"/></svg><span id="cart-count" class="count" aria-hidden="true">0</span></button>
       <button type="button" data-view="staff" class="nav-button admin-only">Beheer</button>
     </nav>
   </header>
@@ -170,6 +170,7 @@
     </section>
 
   </main>
+  <div id="cart-toast" class="cart-toast hidden" role="status" aria-live="polite"></div>
   <button type="button" id="cart-bar" class="cart-bar hidden" data-view="loan"><span class="cart-bar-icon" aria-hidden="true">🛒</span><span id="cart-bar-text">Je mandje</span><strong>Bekijk mandje →</strong></button>
   <div id="staff-toast" class="staff-toast hidden" role="status" aria-live="polite"></div>
   <footer class="site-footer"><span>iXperium Sport en Bewegen · Gesloten proef</span></footer>
