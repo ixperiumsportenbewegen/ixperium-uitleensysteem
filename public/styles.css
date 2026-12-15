@@ -209,3 +209,48 @@ body:has(.cart-bar:not(.hidden)) main{padding-bottom:7rem}
 .st-pending{--sw-bg:#fff;--sw-line:#9a90a2;--sw-text:#5d5466}.ov-ribbon.st-pending,.ov-key.st-pending:before{border-style:dashed}.st-confirmed{--sw-bg:#f4ecfa;--sw-line:#b48fcb;--sw-text:var(--purple)}.st-prepared{--sw-bg:#e6f5ff;--sw-line:#7cc7ef;--sw-text:#0d5a85}.st-issued{--sw-bg:var(--purple);--sw-line:var(--purple);--sw-text:#fff}.st-late{--sw-bg:#c8553b;--sw-line:#c8553b;--sw-text:#fff}.st-returned{--sw-bg:#eeeef0;--sw-line:#d4d2d8;--sw-text:#6c6474}.st-workshop{--sw-bg:#fff2b3;--sw-line:#e2b400;--sw-text:#5c4500}.ov-closed-key:before{background:repeating-linear-gradient(135deg,#ddd5e3 0 3px,#fff 3px 6px);--sw-line:var(--line)}
 @media(max-width:700px){.ov-ribbon{font-size:.66rem;padding:.2rem .3rem;margin:0 2px}.ov-ribbon span{display:none}.ov-date{font-size:.7rem;padding:.3rem}.ov-dow span{padding:.4rem .3rem}.ov-nav strong{width:100%;margin:.3rem 0 0}}
 .ov-tall .ov-ribbon{white-space:normal}
+
+/* Datum- en tijdkiezer (datetime-picker.js): datum met kalender, tijd per kwartier, typen kan altijd. */
+.dtp{position:relative;display:flex;gap:.45rem;width:100%;font-weight:400}
+.dtp-field{position:relative;display:block;min-width:0}
+.dtp-date-field{flex:1 1 9.5rem}
+.dtp-time-field{flex:0 0 6.4rem}
+.dtp .dtp-field input{width:100%;padding-right:2.1rem;font-weight:400;color:var(--dark)}
+.dtp-icon{position:absolute;right:.3rem;top:50%;transform:translateY(-50%);border:0;background:none;padding:.3rem;line-height:0;font-size:.95rem;display:flex;color:var(--purple);border-radius:.4rem}
+.dtp-icon:hover{background:var(--soft)}
+.dtp-caret{font-size:.8rem}
+.dtp-disabled .dtp-icon{opacity:.35;pointer-events:none}
+.dtp-disabled input{background:#f5f2f7!important;color:var(--muted)!important}
+.dtp-invalid input[aria-invalid]{border-color:#a22d40!important;background:#fff4f5!important}
+@keyframes dtp-moved{0%{box-shadow:0 0 0 3px #43bffd}100%{box-shadow:0 0 0 3px #43bffd00}}
+.dtp-moved .dtp-field input{animation:dtp-moved 1.2s ease-out}
+.catalog-period .dtp input{min-height:44px;border:1px solid #ddd3e3;border-radius:.6rem;padding:.5rem 2.1rem .5rem .7rem;font:inherit;background:#fff}
+.catalog-period .dtp{min-width:19rem}
+.dtp-pop{position:absolute;z-index:60;background:#fff;border:1px solid var(--line);border-radius:.9rem;box-shadow:0 18px 40px #2d124030;font-size:.88rem;color:var(--dark)}
+.dtp-cal{width:17.5rem;padding:.6rem}
+.dtp-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:.35rem}
+.dtp-head strong{font-size:.95rem}
+.dtp-head button,.dtp-foot button{border:0;background:none;color:var(--purple);font-weight:800;border-radius:.5rem;padding:.35rem .6rem;font-size:1.05rem}
+.dtp-head button:hover,.dtp-foot button:hover{background:var(--soft)}
+.dtp-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;text-align:center}
+.dtp-grid>span{font-size:.7rem;font-weight:800;color:var(--muted);padding:.25rem 0;text-transform:uppercase}
+.dtp-day{border:0;background:none;border-radius:.45rem;height:2.15rem;font:inherit;color:var(--dark);padding:0}
+.dtp-day:hover:not(:disabled){background:var(--soft)}
+.dtp-day.out{color:#b3aab9}
+.dtp-day.closed{color:#b3aab9;background:repeating-linear-gradient(135deg,#fff 0 4px,#f4f0f6 4px 6px)}
+.dtp-day:disabled{color:#cfc8d4;cursor:not-allowed;text-decoration:line-through;text-decoration-color:#ddd5e2}
+.dtp-day.today{box-shadow:inset 0 0 0 1px var(--purple);font-weight:800}
+.dtp-day.range,.dtp-day.hover-range{background:#efe5f6;border-radius:0}
+.dtp-day.other{background:#e2d2ee;font-weight:700}
+.dtp-day.focus{outline:2px solid var(--blue);outline-offset:-2px}
+.dtp-day.sel,.dtp-day.sel:hover{background:var(--purple)!important;color:#fff;font-weight:800}
+.dtp-foot{display:flex;align-items:center;justify-content:space-between;border-top:1px solid var(--line);margin-top:.45rem;padding-top:.35rem}
+.dtp-foot button{font-size:.85rem}
+.dtp-foot small{color:var(--muted);font-size:.72rem}
+.dtp-list{width:9.5rem;max-height:15rem;overflow-y:auto;padding:.3rem;scroll-behavior:auto}
+.dtp-list button{display:flex;justify-content:space-between;align-items:baseline;width:100%;border:0;background:none;text-align:left;padding:.42rem .6rem;border-radius:.45rem;font:inherit;color:var(--dark)}
+.dtp-list button small{color:var(--muted);font-size:.72rem}
+.dtp-list button:hover,.dtp-list button.focus{background:var(--soft)}
+.dtp-list button.sel{background:var(--purple);color:#fff;font-weight:800}
+.dtp-list button.sel small{color:#eadcf3}
+@media(max-width:620px){.catalog-period .dtp{min-width:0}.catalog-period label{width:100%}}

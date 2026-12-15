@@ -58,6 +58,11 @@
     });
     return full ? {full: true, reason: full.reason} : (part ? {full: false, reason: part.reason} : null);
   }
+  // Voor de datumkiezer (datetime-picker.js): welke dagen zijn helemaal dicht door een sluiting.
+  window.ixperiumDayInfo = function (day) {
+    var c = dayClosure(day);
+    return c && c.full ? {closed: true, reason: "Gesloten" + (c.reason ? ": " + c.reason : "")} : (c ? {closed: false, reason: "Deels gesloten" + (c.reason ? ": " + c.reason : "")} : null);
+  };
   function nextWorkday(day) {
     var d = new Date(day + "T12:00:00");
     do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
