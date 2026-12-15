@@ -1,7 +1,17 @@
 import {handle,json,body,staffAccount,unitNumber,needsTablet,db,rpc,sendEmail,fail,dutchDate,period,itemList,randomToken,hash,itemsText,origin,unavailableText,locationKey,locationName} from '../../lib/index.js';
 import crypto from 'node:crypto';
 import {sendSmtp} from '../../lib/smtp.js';
-const ACTIONS=['approve','prepare','unprepare','issue','return','reject','modify','mail','reassign','ack_unit_issue','ack_closure'];
+const ACTIONS=['approve','prepare','unprepare','issue','return','complete','reject','modify','mail','reassign','ack_unit_issue','ack_closure'];
+// Workshopgegevens uit het formulier: plek (in het iXperium of extern, met adres) en een collega als contactpersoon.
+function workshopFields(input){
+  const where=input.workshop_location;
+  if(!['ixperium','extern'].includes(where)) fail(400,'Kies waar de workshop is: in het iXperium Sport en Bewegen of extern.');
+  const place=where==='extern'?String(input.workshop_place||'').trim().slice(0,200):'';
+  const contactName=String(input.contact_name||'').trim().slice(0,120);
+  const contactEmail=String(input.contact_email||'').trim().toLowerCase().slice(0,200);
+  if(contactEmail && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(contactEmail)) fail(400,'Het e-mailadres van de collega klopt niet.');
+  return {workshop_location:where,workshop_place:place||null,contact_name:contactName||null,contact_email:contactEmail||null};
+}
 const UNIT_ACTIONS={unit_update:'update',unit_add:'add',unit_delete:'delete'};
 const SIGNATURE='\n\nGroet,\niXperium Sport en Bewegen';
 
@@ -74,7 +84,7 @@ export default handle(async(req,res)=>{
     return json(res,200,{ok:true});
   }
   if(!ACTIONS.includes(input.action)) fail(400,'Onbekende actie.');
-  const rows=await db('loan_requests',{query:`select=id,code,borrower_name,borrower_email,kind&code=eq.${encodeURIComponent(input.id||'')}&limit=1`});
+  const rows=await db('loan_requests',{query:`select=id,code,borrower_name,borrower_email,kind,status,prepared_at,workshop_location&code=eq.${encodeURIComponent(input.id||'')}&limit=1`});
   if(!rows.length) fail(404,'Aanvraag niet gevonden.');
   const request=rows[0], workshop=request.kind==='workshop';
 
@@ -113,11 +123,19 @@ export default handle(async(req,res)=>{
   if(input.action==='modify'){
     const start=new Date(input.start), end=new Date(input.end);
     if(!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime()) || end<=start) fail(400,'Kies een geldig ophaal- en inlevermoment.');
+    // Workshop: plek en collega kunnen mee veranderen. Al meegegeven kan niet meer terug naar 'in het iXperium'.
+    const wf=workshop&&input.workshop_location?workshopFields(input):null;
+    if(wf && wf.workshop_location==='ixperium' && request.status==='issued' && request.workshop_location!=='ixperium') fail(409,'Deze workshop is al meegegeven. Neem het materiaal eerst in.');
     // Meegegeven reserveringen: regels liggen vast, dus geen regellijst nodig.
     const items=Array.isArray(input.items)&&input.items.length?itemList(input.items):[];
     let result;
     try { result=await rpc('staff_modify_request_items',{p_request_id:request.id,p_items:items,p_start:start.toISOString(),p_end:end.toISOString(),p_staff:staff}); }
     catch(error){ const why=await unavailableText(items,start.toISOString(),end.toISOString(),{excludeRequestId:request.id}); fail(409,why||'Wijzigen lukt niet: in deze periode zijn niet genoeg exemplaren vrij, of de reservering kan niet meer worden aangepast.'); }
+    if(wf){
+      // Van extern naar het iXperium: klaarleggen vervalt.
+      if(wf.workshop_location==='ixperium' && request.prepared_at){ wf.prepared_at=null; wf.prepared_by=null; }
+      await db('loan_requests',{method:'PATCH',query:`id=eq.${request.id}`,prefer:'return=minimal',body:wf});
+    }
     const names=await productNames();
     const lines=[];
     const oldItems=itemText(result.old.items,names), newItems=itemText(result.new.items,names);
@@ -164,9 +182,11 @@ export default handle(async(req,res)=>{
 async function createForBorrower(req,res,staff,input){
   const {start,end}=period(input.start,input.end,{maxDays:null,allowPast:true}), items=itemList(input.items);
   // Ophaalmoment in het verleden: het materiaal is al mee. Dan leggen we het direct vast als meegegeven.
-  const alreadyOut=new Date(start).getTime()<Date.now();
+  // Workshop in het iXperium wordt nooit meegegeven: die blijft bevestigd tot Afronden.
+  const alreadyOut=new Date(start).getTime()<Date.now() && !(wf&&wf.workshop_location==='ixperium');
   // Workshop: geen lener, alleen een naam. Contact is de beheerder die hem inplant; er gaan geen mails uit.
   const workshop=input.kind==='workshop';
+  const wf=workshop?workshopFields(input):null;
   const name=String(input.name||'').trim(), email=workshop?staff:String(input.email||'').trim().toLowerCase();
   if(workshop && (name.length<2 || name.length>120)) fail(400,'Vul de naam van de workshop in.');
   if(!workshop && (name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email))) fail(400,'Vul de naam en het HAN-e-mailadres van de lener in.');
@@ -178,7 +198,7 @@ async function createForBorrower(req,res,staff,input){
   let result;
   try { result=await rpc('reserve_verified_request',{p_verify_hash:hash(verify),p_personal_hash:hash(personal)}); }
   catch(error){ fail(409,'De reservering kon niet worden vastgelegd.'); }
-  await db('loan_requests',{method:'PATCH',query:`id=eq.${result.request_id}`,prefer:'return=minimal',body:{created_by:staff,kind:workshop?'workshop':'loan',purpose:String(input.purpose||'').trim().slice(0,200)||null}});
+  await db('loan_requests',{method:'PATCH',query:`id=eq.${result.request_id}`,prefer:'return=minimal',body:{created_by:staff,kind:workshop?'workshop':'loan',purpose:String(input.purpose||'').trim().slice(0,200)||null,...(wf||{})}});
   if(result.status!=='confirmed') fail(409,'Niet beschikbaar: de periode is net door iemand anders gereserveerd.');
   if(alreadyOut){
     await rpc('staff_request_action',{p_request_id:result.request_id,p_action:'issue',p_staff:staff,p_note:''});

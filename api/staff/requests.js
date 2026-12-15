@@ -1,5 +1,5 @@
 import {handle,json,staffAccount,fail,db,isOverdue,needsTablet,closureList,closureAt,amsterdamTime} from '../../lib/index.js';
-const FIELDS='kind,purpose,closure_ack_at,closure_ack_by,created_by,unit_issue_ack_at,unit_issue_ack_by,modified_at,modified_by,id,code,borrower_name,borrower_email,pickup_at,return_at,status,created_at,prepared_at,prepared_by,issued_at,issued_by,returned_at,returned_by,return_note,staff_note,location';
+const FIELDS='kind,purpose,closure_ack_at,closure_ack_by,created_by,unit_issue_ack_at,unit_issue_ack_by,modified_at,modified_by,id,code,borrower_name,borrower_email,pickup_at,return_at,status,created_at,prepared_at,prepared_by,issued_at,issued_by,returned_at,returned_by,return_note,staff_note,location,workshop_location,workshop_place,contact_name,contact_email';
 export default handle(async(req,res)=>{
   const me=await staffAccount(req), email=me.email;
   const adminView=['inventory','report','accounts'].includes(req.query.view);
@@ -51,7 +51,7 @@ export default handle(async(req,res)=>{
   const closures=await closureList();
   json(res,200,{staff:email,me,now:new Date().toISOString(),products,closures:closures.map(c=>({id:c.id,start:c.starts_at,end:c.ends_at,reason:c.reason})),requests:rows.map(r=>({
     id:r.code,kind:r.kind||'loan',name:r.borrower_name,email:r.borrower_email,start:r.pickup_at,end:r.return_at,status:r.status,created_at:r.created_at,
-    prepared:!!r.prepared_at,location:r.location||'playground',prepared_at:r.prepared_at,prepared_by:r.prepared_by,issued_at:r.issued_at,issued_by:r.issued_by,
+    prepared:!!r.prepared_at,location:r.location||'playground',workshop_location:r.workshop_location||null,workshop_place:r.workshop_place||'',contact_name:r.contact_name||'',contact_email:r.contact_email||'',prepared_at:r.prepared_at,prepared_by:r.prepared_by,issued_at:r.issued_at,issued_by:r.issued_by,
     returned_at:r.returned_at,returned_by:r.returned_by,return_note:r.return_note,staff_note:r.staff_note,overdue:isOverdue(r),
     items:items.filter(i=>i.request_id===r.id).map(i=>({product_id:i.product_id,name:names.get(i.product_id)||i.product_id,quantity:i.quantity,tablet:needsTablet(modes.get(i.product_id),i.optional_tablet),optional:!!i.optional_tablet,units:i.unit_codes||[]})),modified_at:r.modified_at,modified_by:r.modified_by,created_by:r.created_by,purpose:r.purpose,
     unit_issue_ack_at:r.unit_issue_ack_at,unit_issue_ack_by:r.unit_issue_ack_by,closure_ack_by:r.closure_ack_by,
@@ -170,7 +170,7 @@ async function overview(fromDay,toDay){
   const next=new Date(Date.parse(`${toDay}T12:00:00Z`)+86400000).toISOString().slice(0,10);
   if(Date.parse(`${next}T12:00:00Z`)-Date.parse(`${fromDay}T12:00:00Z`)>62*86400000) fail(400,'Kies hooguit acht weken.');
   const from=amsterdamTime(fromDay,0), to=amsterdamTime(next,0);
-  const rows=await db('loan_requests',{query:`select=id,code,kind,borrower_name,pickup_at,return_at,status,prepared_at&status=in.(pending,confirmed,issued,returned)&pickup_at=lt.${to}&or=(return_at.gt."${from}",status.eq.issued)&order=pickup_at.asc&limit=1000`});
+  const rows=await db('loan_requests',{query:`select=id,code,kind,borrower_name,pickup_at,return_at,status,prepared_at,workshop_location,workshop_place,contact_name&status=in.(pending,confirmed,issued,returned)&pickup_at=lt.${to}&or=(return_at.gt."${from}",status.eq.issued)&order=pickup_at.asc&limit=1000`});
   const ids=rows.map(r=>r.id), items=[];
   for(let i=0;i<ids.length;i+=150) items.push(...await db('loan_request_items',{query:`select=request_id,product_id,quantity&request_id=in.(${ids.slice(i,i+150).join(',')})&order=product_id.asc`}));
   const catalog=ids.length?await db('catalog_products',{query:'select=id,name'}):[];
@@ -178,6 +178,6 @@ async function overview(fromDay,toDay){
   const closures=await closureList();
   return {from:fromDay,to:toDay,now:new Date().toISOString(),
     closures:closures.map(c=>({id:c.id,start:c.starts_at,end:c.ends_at,reason:c.reason})),
-    requests:rows.map(r=>({id:r.code,kind:r.kind||'loan',name:r.borrower_name,start:r.pickup_at,end:r.return_at,status:r.status,prepared:!!r.prepared_at,overdue:isOverdue(r),
+    requests:rows.map(r=>({id:r.code,kind:r.kind||'loan',name:r.borrower_name,workshop_location:r.workshop_location||null,workshop_place:r.workshop_place||'',contact_name:r.contact_name||'',start:r.pickup_at,end:r.return_at,status:r.status,prepared:!!r.prepared_at,overdue:isOverdue(r),
       items:items.filter(i=>i.request_id===r.id).map(i=>({name:names.get(i.product_id)||i.product_id,quantity:i.quantity}))}))};
 }
