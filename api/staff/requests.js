@@ -32,6 +32,7 @@ export default handle(async(req,res)=>{
     return json(res,200,{units:out,products:products.map(p=>({id:p.id,name:p.name,category:p.category_name})),sync:syncRows[0]||null});
   }
   if(req.query.view==='report') return json(res,200,await report(req.query.from,req.query.to));
+  if(req.query.view==='overview') return json(res,200,await overview(req.query.from,req.query.to));
   const open=await db('loan_requests',{query:`select=${FIELDS}&status=in.(pending,confirmed,issued)&order=pickup_at.asc&limit=300`});
   const done=await db('loan_requests',{query:`select=${FIELDS}&status=in.(returned,rejected,cancelled,unavailable)&order=updated_at.desc&limit=30`});
   const rows=[...open,...done];
@@ -159,4 +160,24 @@ async function report(fromDay,toDay){
     extras:{with_tablet:tablets,by_staff:byStaff,by_borrower:loans.length-byStaff},
     purposes:[...purposes.values()].sort((a,b)=>b.count-a.count),
     rows};
+}
+
+// Overzicht (kalender): reserveringen die de gekozen dagen raken, voor beheerders en stagiaires.
+// Te late uitleningen lopen door tot vandaag, dus die komen altijd mee.
+async function overview(fromDay,toDay){
+  const ok=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&Number.isFinite(Date.parse(`${d}T12:00:00Z`));
+  if(!ok(fromDay)||!ok(toDay)||toDay<fromDay) fail(400,'Kies een geldige periode.');
+  const next=new Date(Date.parse(`${toDay}T12:00:00Z`)+86400000).toISOString().slice(0,10);
+  if(Date.parse(`${next}T12:00:00Z`)-Date.parse(`${fromDay}T12:00:00Z`)>62*86400000) fail(400,'Kies hooguit acht weken.');
+  const from=amsterdamTime(fromDay,0), to=amsterdamTime(next,0);
+  const rows=await db('loan_requests',{query:`select=id,code,kind,borrower_name,pickup_at,return_at,status,prepared_at&status=in.(pending,confirmed,issued,returned)&pickup_at=lt.${to}&or=(return_at.gt."${from}",status.eq.issued)&order=pickup_at.asc&limit=1000`});
+  const ids=rows.map(r=>r.id), items=[];
+  for(let i=0;i<ids.length;i+=150) items.push(...await db('loan_request_items',{query:`select=request_id,product_id,quantity&request_id=in.(${ids.slice(i,i+150).join(',')})&order=product_id.asc`}));
+  const catalog=ids.length?await db('catalog_products',{query:'select=id,name'}):[];
+  const names=new Map(catalog.map(p=>[p.id,p.name]));
+  const closures=await closureList();
+  return {from:fromDay,to:toDay,now:new Date().toISOString(),
+    closures:closures.map(c=>({id:c.id,start:c.starts_at,end:c.ends_at,reason:c.reason})),
+    requests:rows.map(r=>({id:r.code,kind:r.kind||'loan',name:r.borrower_name,start:r.pickup_at,end:r.return_at,status:r.status,prepared:!!r.prepared_at,overdue:isOverdue(r),
+      items:items.filter(i=>i.request_id===r.id).map(i=>({name:names.get(i.product_id)||i.product_id,quantity:i.quantity}))}))};
 }

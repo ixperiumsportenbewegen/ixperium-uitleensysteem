@@ -457,7 +457,9 @@
       staffReady = true;
       el("staff-login").classList.add("hidden");
       el("staff-dashboard").classList.remove("hidden");
+      showTab(focusCode ? "requests" : "overview");
       renderStaffRequests(data);
+      if (!focusCode) loadOverview(false);
       startStaffTimer();
       if (isAdmin()) await loadInventory();
     } catch (error) {
@@ -473,6 +475,7 @@
   async function refreshStaff(manual) {
     if (!staffReady || staffBusy || editingId || mailDraft) return;
     if (document.activeElement && document.activeElement.matches && document.activeElement.matches("#staff-requests input")) return;
+    if (currentTab === "overview") loadOverview(true);
     try { renderStaffRequests(await api("/api/staff/requests")); if (manual) staffToast("Werklijst bijgewerkt."); }
     catch (error) { if (/Log/.test(error.message)) loadStaff(); else staffToast(error.message, true); }
   }
@@ -836,7 +839,92 @@
       reportData = data; renderReport(data);
     } catch (error) { el("report-output").innerHTML = '<p class="quiet">' + esc(error.message) + '</p>'; }
   }
-  // Rol van het ingelogde account: een stagiair ziet alleen de werklijst.
+  // Overzicht: kalender met per regel een week (ma t/m zo). Reserveringen over meerdere dagen worden lintjes.
+  var ovWeeks = 4, ovOffset = 0, ovData = null, ovLoading = false;
+  try { var savedWeeks = Number(window.localStorage.getItem("ixperium-overzicht-weken")); if ([1, 2, 4].indexOf(savedWeeks) !== -1) ovWeeks = savedWeeks; } catch (e) { /* geen opslag */ }
+  function addDays(day, n) { var d = new Date(day + "T12:00:00"); d.setDate(d.getDate() + n); return dateInput(d).slice(0, 10); }
+  function daysBetween(a, b) { return Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 86400000); }
+  function mondayOf(day) { var wd = new Date(day + "T12:00:00").getDay(); return addDays(day, -((wd + 6) % 7)); }
+  function ovStart() { return addDays(mondayOf(todayKey()), 7 * ovOffset); }
+  var OV_STATUS = {pending: "Wacht op bevestiging", confirmed: "Bevestigd, nog klaarleggen", prepared: "Klaargelegd", issued: "Meegegeven", late: "Te laat", returned: "Afgerond"};
+  function ovState(r) { return r.overdue ? "late" : (r.status === "confirmed" && r.prepared ? "prepared" : r.status); }
+  async function loadOverview(quiet) {
+    if (!staffReady || ovLoading) return;
+    var from = ovStart(), to = addDays(from, 7 * ovWeeks - 1);
+    if (!quiet || !ovData) renderOverviewHead(from, to);
+    ovLoading = true;
+    try {
+      var data = await api("/api/staff/requests?view=overview&from=" + from + "&to=" + to);
+      if (data.from === ovStart() && data.to === to) { ovData = data; if (data.closures) CLOSURES = data.closures; renderOverview(); }
+    } catch (error) { if (!quiet) el("ov-calendar").innerHTML = '<p class="quiet">' + esc(error.message) + '</p>'; }
+    finally { ovLoading = false; }
+    // Intussen een andere week of weergave gekozen? Dan die alsnog laden.
+    if (from !== ovStart() || to !== addDays(ovStart(), 7 * ovWeeks - 1)) loadOverview(false);
+  }
+  function renderOverviewHead(from, to) {
+    var f = function (day, year) { return new Date(day + "T12:00:00").toLocaleDateString("nl-NL", year ? {day: "numeric", month: "short", year: "numeric"} : {day: "numeric", month: "short"}); };
+    el("ov-range").textContent = f(from, from.slice(0, 4) !== to.slice(0, 4)) + " t/m " + f(to, true);
+    document.querySelectorAll("[data-ov-weeks]").forEach(function (b) { b.classList.toggle("active", Number(b.dataset.ovWeeks) === ovWeeks); });
+  }
+  function renderOverview() {
+    var from = ovData.from, today = todayKey(), maxLanes = ovWeeks === 4 ? 3 : (ovWeeks === 2 ? 5 : 99);
+    renderOverviewHead(from, ovData.to);
+    var spans = ovData.requests.map(function (r) {
+      var s = amsParts(r.start).day, e = amsParts(r.end).day;
+      if (r.overdue && e < today) e = today;
+      return {r: r, s: s, e: e < s ? s : e};
+    });
+    var html = '<div class="ov-dow">' + ["ma", "di", "wo", "do", "vr", "za", "zo"].map(function (d) { return '<span>' + d + '</span>'; }).join("") + '</div>';
+    for (var w = 0; w < ovWeeks; w++) {
+      var wStart = addDays(from, 7 * w), wEnd = addDays(wStart, 6);
+      var segs = spans.filter(function (x) { return x.s <= wEnd && x.e >= wStart; }).map(function (x) {
+        return {x: x, c0: Math.max(0, daysBetween(wStart, x.s)), c1: Math.min(6, daysBetween(wStart, x.e))};
+      }).sort(function (a, b) { return a.c0 - b.c0 || (b.c1 - b.c0) - (a.c1 - a.c0) || new Date(a.x.r.start) - new Date(b.x.r.start); });
+      var lanes = [], hidden = [0, 0, 0, 0, 0, 0, 0], ribbons = "";
+      segs.forEach(function (sg) {
+        var lane = 0;
+        while (lanes[lane] && lanes[lane].some(function (o) { return o.c0 <= sg.c1 && o.c1 >= sg.c0; })) lane++;
+        (lanes[lane] = lanes[lane] || []).push(sg);
+        if (lane >= maxLanes) { for (var c = sg.c0; c <= sg.c1; c++) hidden[c]++; return; }
+        ribbons += ovRibbon(sg, lane, wStart, wEnd);
+      });
+      var shown = Math.min(lanes.length, maxLanes), cells = "", more = "";
+      for (var d = 0; d < 7; d++) {
+        var day = addDays(wStart, d), closed = dayClosure(day), cls = ["ov-day"];
+        if (day === today) cls.push("today");
+        if (day < today) cls.push("past");
+        if (d > 4) cls.push("weekend");
+        if (closed) cls.push(closed.full ? "closed" : "part-closed");
+        var label = new Date(day + "T12:00:00").toLocaleDateString("nl-NL", day.slice(8) === "01" || (w === 0 && d === 0) ? {day: "numeric", month: "short"} : {day: "numeric"});
+        cells += '<div class="' + cls.join(" ") + '" style="grid-column:' + (d + 1) + '"' + (closed ? ' title="' + esc((closed.full ? "Gesloten" : "Deels gesloten") + (closed.reason ? ": " + closed.reason : "")) + '"' : "") + '></div>' +
+          '<span class="ov-date' + (day === today ? " today" : "") + '" style="grid-column:' + (d + 1) + '">' + esc(label) + (day === today ? " · vandaag" : "") + (closed && closed.full ? ' <small>dicht</small>' : "") + '</span>';
+        if (hidden[d]) more += '<button type="button" class="ov-more" data-ov-week="' + wStart + '" style="grid-column:' + (d + 1) + ';grid-row:' + (shown + 2) + '">+' + hidden[d] + ' meer</button>';
+      }
+      var rows = shown + (more ? 1 : 0);
+      html += '<div class="ov-week" style="grid-template-rows:auto repeat(' + Math.max(rows, ovWeeks === 1 ? 4 : 2) + ',minmax(1.7rem,auto)) 1fr">' + cells + ribbons + more + '</div>';
+    }
+    el("ov-calendar").innerHTML = html;
+    el("ov-calendar").classList.toggle("ov-tall", ovWeeks === 1);
+  }
+  function ovRibbon(sg, lane, wStart, wEnd) {
+    var r = sg.x.r, state = ovState(r), cls = ["ov-ribbon", "st-" + state];
+    if (r.kind === "workshop" && state !== "returned") cls.push("st-workshop");
+    var contL = sg.x.s < wStart, contR = sg.x.e > wEnd;
+    if (contL) cls.push("cont-left");
+    if (contR) cls.push("cont-right");
+    var count = r.items.reduce(function (n, i) { return n + i.quantity; }, 0);
+    var what = r.items.length === 1 ? r.items[0].quantity + "× " + r.items[0].name : count + " items";
+    var time = contL ? "" : timeOnly(r.start) + " ";
+    var tip = r.id + " · " + (r.kind === "workshop" ? "Workshop " : "") + r.name + "\n" + (OV_STATUS[state] || r.status) + "\nOphalen: " + dayWord(r.start) + "\nInleveren: " + dayWord(r.end) + "\n" + r.items.map(function (i) { return i.quantity + "× " + i.name; }).join("\n");
+    return '<button type="button" class="' + cls.join(" ") + '" data-ov-open="' + esc(r.id) + '" style="grid-column:' + (sg.c0 + 1) + ' / ' + (sg.c1 + 2) + ';grid-row:' + (lane + 2) + '" title="' + esc(tip) + '">' +
+      (contL ? "‹ " : "") + '<b>' + esc(time) + esc(r.kind === "workshop" ? "Workshop " + r.name : r.name) + '</b> <span>' + esc(what) + '</span>' + (contR ? " ›" : "") + '</button>';
+  }
+  function openFromOverview(code) {
+    showTab("requests");
+    focusCode = code;
+    if (staffData) renderStaffRequests(staffData);
+  }
+  // Rol van het ingelogde account: een stagiair ziet alleen het overzicht en de werklijst.
   var staffMe = null;
   function isAdmin() { return !staffMe || staffMe.role !== "stagiair"; }
   function applyRole(me) {
@@ -844,8 +932,8 @@
     var changed = !staffMe || staffMe.role !== me.role;
     staffMe = me;
     document.querySelectorAll(".admin-tab").forEach(function (b) { b.classList.toggle("hidden", !isAdmin()); });
-    el("staff-who").textContent = "Ingelogd als " + (me.name || me.email) + (me.role === "stagiair" ? " (stagiair: alleen werklijst)" : " (beheerder)");
-    if (changed && !isAdmin()) showTab("requests");
+    el("staff-who").textContent = "Ingelogd als " + (me.name || me.email) + (me.role === "stagiair" ? " (stagiair: overzicht en werklijst)" : " (beheerder)");
+    if (changed && !isAdmin()) showTab(currentTab === "requests" ? "requests" : "overview");
   }
   async function loadAccounts() {
     try {
@@ -889,9 +977,11 @@
       if (del && window.confirm("Account van " + del.dataset.accountDelete + " verwijderen? Die persoon kan dan niet meer inloggen.")) accountPost({action: "account_delete", email: del.dataset.accountDelete}, "Account verwijderd.");
     });
   }
+  var currentTab = "overview";
   function showTab(name) {
-    if (!isAdmin() && name !== "requests") name = "requests";
-    ["requests", "inventory", "closures", "report", "accounts"].forEach(function (t) {
+    if (!isAdmin() && name !== "requests" && name !== "overview") name = "overview";
+    currentTab = name;
+    ["overview", "requests", "inventory", "closures", "report", "accounts"].forEach(function (t) {
       el(t + "-panel").classList.toggle("hidden", t !== name);
       el(t + "-tab").classList.toggle("active", t === name);
     });
@@ -976,7 +1066,7 @@
     var code = focusCode; focusCode = "";
     window.history.replaceState({}, "", "/beheer");
     var card = document.getElementById("req-" + code);
-    if (!card) return staffToast("Reservering " + code + " staat niet (meer) in de werklijst.", true);
+    if (!card) return staffToast("Reservering " + code + " staat niet (meer) in de werklijst. Afgeronde reserveringen staan er alleen in als ze bij de laatste 30 horen.", true);
     var box = card.closest("details"); if (box) box.open = true;
     card.classList.add("focus");
     card.scrollIntoView({behavior: "smooth", block: "center"});
@@ -1281,6 +1371,18 @@
     el("staff-workshop-button").addEventListener("click", function () { openNewBooking(true); });
     document.addEventListener("visibilitychange", function () { if (!document.hidden && staffReady) refreshStaff(false); });
     el("requests-tab").addEventListener("click", function () { showTab("requests"); });
+    el("overview-tab").addEventListener("click", function () { showTab("overview"); loadOverview(!!ovData); });
+    el("overview-panel").addEventListener("click", function (event) {
+      var open = event.target.closest("[data-ov-open]"), move = event.target.closest("[data-ov-move]"), weeks = event.target.closest("[data-ov-weeks]"), more = event.target.closest("[data-ov-week]");
+      if (open) return openFromOverview(open.dataset.ovOpen);
+      if (move) { var m = Number(move.dataset.ovMove); ovOffset = m ? ovOffset + m : 0; ovData = null; return loadOverview(false); }
+      if (weeks) {
+        ovWeeks = Number(weeks.dataset.ovWeeks); ovData = null;
+        try { window.localStorage.setItem("ixperium-overzicht-weken", String(ovWeeks)); } catch (e) { /* geen opslag */ }
+        return loadOverview(false);
+      }
+      if (more) { ovWeeks = 1; ovOffset = daysBetween(mondayOf(todayKey()), more.dataset.ovWeek) / 7; ovData = null; loadOverview(false); }
+    });
     el("closures-tab").addEventListener("click", function () { showTab("closures"); renderClosures(); });
     el("report-tab").addEventListener("click", function () {
       showTab("report");
