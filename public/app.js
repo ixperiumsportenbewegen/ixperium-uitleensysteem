@@ -315,7 +315,20 @@
     saveCart();
     renderSummary();
   }
+  // "Let op bij dit product" (blad Producten kolom U/V): opvallend blok met verplicht vinkje vóór versturen.
+  var noticeAcks = {};
+  function noticeProducts() {
+    return selectedItems().map(function (i) { return productById(i.product_id); }).filter(function (p) { return p && p.notice; });
+  }
+  function renderNotices() {
+    var box = el("notice-acks"); if (!box) return;
+    box.innerHTML = noticeProducts().map(function (p) {
+      return '<div class="notice-block" role="note"><strong class="notice-title">⚠️ Let op bij ' + esc(p.name) + '</strong><p>' + esc(p.notice) + '</p><label class="notice-ack"><input type="checkbox" required data-notice-ack="' + esc(p.id) + '"' + (noticeAcks[p.id] ? " checked" : "") + '> <span>' + esc(p.notice_ack) + '</span></label></div>';
+    }).join("");
+  }
+  function missingNotices() { return noticeProducts().filter(function (p) { return !noticeAcks[p.id]; }); }
   function renderSummary() {
+    renderNotices();
     var items = selectedItems();
     if (!items.length) {
       el("selection-summary").innerHTML = '<p class="quiet">Je mandje is leeg. Voeg eerst materiaal toe.</p>';
@@ -427,6 +440,8 @@
     var items = selectedItems();
     if (!items.length) return showFeedback("request-feedback", "Kies eerst een materiaal.", true);
     if (!exactAvailable) return showFeedback("request-feedback", "Controleer eerst de beschikbaarheid van de volledige combinatie.", true);
+    var unread = missingNotices();
+    if (unread.length) { var first = document.querySelector('[data-notice-ack="' + unread[0].id + '"]'); if (first) first.focus(); return showFeedback("request-feedback", "Vink bij \"Let op\" aan dat je de waarschuwing voor " + unread.map(function (p) { return p.name; }).join(" en ") + " hebt gelezen.", true); }
     var button = el("request-form").querySelector("button[type=submit]");
     button.disabled = true;
     showFeedback("request-feedback", "Aanvraag wordt klaargezet…");
@@ -435,9 +450,10 @@
       if (!check.available) throw new Error("Niet alles in je mandje is intussen nog vrij. Controleer je mandje of kies een andere periode.");
       var data = await post("/api/request", {
         name: el("name-input").value, email: el("email-input").value, purpose: el("purpose-input").value,
-        start: utcInput(el("start-input").value), end: utcInput(el("end-input").value), items: items
+        start: utcInput(el("start-input").value), end: utcInput(el("end-input").value), items: items,
+        acks: noticeProducts().map(function (p) { return p.id; })
       });
-      selected = {}; lineStatus = {};
+      selected = {}; lineStatus = {}; noticeAcks = {};
       renderProducts();
       exactAvailable = false;
       el("exact-availability").textContent = "Je aanvraag " + data.id + " is verstuurd. Je mandje is weer leeg.";
@@ -1353,6 +1369,13 @@
     el("product-grid").addEventListener("change", onTabletToggle);
     el("selection-summary").addEventListener("change", onTabletToggle);
     el("request-form").addEventListener("submit", submitRequest);
+    el("request-form").addEventListener("change", function (event) {
+      var id = event.target.getAttribute && event.target.getAttribute("data-notice-ack");
+      if (id) { noticeAcks[id] = event.target.checked; event.target.setCustomValidity(""); }
+    });
+    el("request-form").addEventListener("invalid", function (event) {
+      if (event.target.hasAttribute && event.target.hasAttribute("data-notice-ack")) event.target.setCustomValidity("Vink dit aan om je aanvraag te kunnen versturen.");
+    }, true);
     el("status-content").addEventListener("click", function (event) { var b = event.target.closest("[data-status-action]"); if (b) statusAction(b.dataset.statusAction); });
     el("staff-login").addEventListener("submit", async function (event) {
       event.preventDefault();

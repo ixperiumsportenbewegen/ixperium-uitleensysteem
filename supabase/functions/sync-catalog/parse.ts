@@ -72,9 +72,12 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<CatalogSnapshot>
   }
   const products: Record<string,any>[]=[];
   const productIds=new Set<string>();
+  // Kolommen U (let_op) en V (let_op_vinkje) zijn optioneel: een waarschuwing bij het reserveren met verplicht vinkje.
+  const hasNotice=text(raw(productsSheet,6,21))==='let_op';
+  if (hasNotice && text(raw(productsSheet,6,22))!=='let_op_vinkje') errors.push('Producten!V6: kolomkop moet let_op_vinkje zijn.');
   const imageNames=new Set<string>();
   for (let row=7;row<=productsSheet.rowCount;row++) {
-    const values=Array.from({length:20},(_,i)=>raw(productsSheet,row,i+1));
+    const values=Array.from({length:hasNotice?22:20},(_,i)=>raw(productsSheet,row,i+1));
     if (values.every(value=>value===null || value===undefined || value==='')) continue;
     const id=text(values[0]);
     if (!/^ix-[a-z0-9]+(-[a-z0-9]+)*$/.test(id)) errors.push(`Producten!A${row}: ongeldige vaste product-ID.`);
@@ -97,13 +100,17 @@ export async function parseWorkbook(bytes: Uint8Array): Promise<CatalogSnapshot>
     if (!catalogStatuses.has(catalogStatus)) errors.push(`Producten!N${row}: ongeldig cataloguslabel.`);
     const order=Number(values[14]);
     if (!Number.isInteger(order)) errors.push(`Producten!O${row}: sorteervolgorde moet een getal zijn.`);
+    const notice=hasNotice?text(values[20]).slice(0,600):'';
+    const noticeAck=hasNotice?text(values[21]).slice(0,300):'';
+    if (noticeAck && !notice) errors.push(`Producten!U${row}: vul ook de let_op-tekst in als er een vinkje is.`);
     products.push({id,name:text(values[1]),category_id:categoryId,category_name:text(values[2]),
       featured:yes(values[3],`Producten!D${row}`,errors),one_liner:text(values[4]),description:text(values[5]),
       education:text(values[6]),image_name:image,image_url:'',youtube_url:text(values[8]),
       catalog_status:catalogStatus,sort_order:order,tablet_mode:modes[mode]||'none',
       inventory_checked:yes(values[18],`Producten!S${row}`,errors),catalog_visible:visible,
       content_approved:approved,reservation_email:text(values[10]),
-      reservation_subject:text(values[11]),reservation_body:text(values[12])});
+      reservation_subject:text(values[11]),reservation_body:text(values[12]),
+      notice,notice_ack:notice?(noticeAck||'Ik heb dit gelezen.'):''});
   }
   if (!productIds.has('ix-ipad')) errors.push('Producten: ix-ipad ontbreekt.');
   const units: Record<string,any>[]=[];

@@ -259,3 +259,10 @@ body:has(.cart-bar:not(.hidden)) main{padding-bottom:7rem}
 .cart-toast{position:fixed;top:6.2rem;right:max(1rem,calc((100vw - 1320px)/2 + 2.4rem));z-index:45;background:var(--dark);color:#fff;padding:.8rem 1.1rem;border-radius:.8rem;box-shadow:0 12px 30px #13071d50;font-weight:700;font-size:.9rem;max-width:calc(100vw - 2rem)}
 #start-loan.in-cart{background:#fff;color:var(--purple)}
 @media(max-width:620px){.cart-toast{top:auto;bottom:5.2rem;left:1rem;right:1rem;text-align:center}}
+
+/* "Let op bij dit product": opvallend blok met verplicht vinkje in het aanvraagformulier. */
+.notice-block{background:#fff8d6;border:2px solid #f0b400;border-left-width:8px;border-radius:.8rem;padding:1rem 1.1rem;margin:1.2rem 0 .4rem}
+.notice-title{display:block;color:#5b3b00;font-size:1rem}
+.notice-block p{margin:.45rem 0 .2rem;color:#3d2a00;line-height:1.5;font-size:.9rem}
+.checkout-card label.notice-ack{flex-direction:row;align-items:flex-start;gap:.6rem;margin:.7rem 0 0;font-size:.9rem;cursor:pointer}
+.checkout-card label.notice-ack input{width:22px;min-height:22px;height:22px;flex:0 0 22px;margin:0;accent-color:var(--purple)}
