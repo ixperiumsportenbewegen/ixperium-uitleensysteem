@@ -1,5 +1,5 @@
 // Dagelijkse ronde (werkdagen, 's ochtends): herinneringen aan leners en een dagoverzicht voor de balie.
-import {handle,json,db,sendEmail,notifyStaff,fail,dutchDate,amsterdamParts,itemsText,locationName,borrowerOverdue} from '../../lib/index.js';
+import {handle,json,db,rpc,sendEmail,notifyStaff,fail,dutchDate,amsterdamParts,itemsText,locationName,borrowerOverdue,staffReminderMail,staffRequestLink} from '../../lib/index.js';
 
 function nextWorkdayEnd(now){
   const d=new Date(now);
@@ -11,7 +11,26 @@ async function remind(r,subject,text,field){
   try { await sendEmail(r.borrower_email,subject,`Hoi ${r.borrower_name},\n\n${text}\n\nGroet,\niXperium Sport en Bewegen`); await mark(r.id,field); return true; }
   catch(error){ console.error('Herinnering mislukt:',r.code,field); return false; }
 }
+// Herinneringen aan het team (Meegeven/Innemen), 5 minuten na het moment. pg_cron in Supabase kijkt elke
+// minuut of er iets te herinneren is en roept dan deze route aan met het geheim uit Vault.
+async function staffReminders(req,res){
+  const given=String(req.headers['x-reminder-secret']||'');
+  if(given.length<32 || !(await rpc('staff_reminder_secret_matches',{p_secret:given}))) fail(401,'Niet toegestaan.');
+  const claimed=await rpc('ixp_claim_staff_reminders',{});
+  const sent={meegeven:0,innemen:0};
+  if(!claimed.length) return json(res,200,{ok:true,sent});
+  const rows=await db('loan_requests',{query:`select=id,code,kind,borrower_name,borrower_email,pickup_at,return_at,location,prepared_at,workshop_place,contact_name,contact_email&id=in.(${[...new Set(claimed.map(c=>c.id))].join(',')})`});
+  for(const c of claimed){
+    const r=rows.find(x=>x.id===c.id); if(!r) continue;
+    const items={inline:await itemsText(r.id,true),list:await itemsText(r.id)};
+    const mail=staffReminderMail(r,c.soort,items,staffRequestLink(req,r.code));
+    await notifyStaff(mail.subject,mail.text,req,{link:mail.link,replyTo:mail.replyTo});
+    sent[c.soort]++;
+  }
+  json(res,200,{ok:true,sent});
+}
 export default handle(async(req,res)=>{
+  if(req.query?.run==='beheer') return staffReminders(req,res);
   const secret=process.env.CRON_SECRET;
   if(!secret || req.headers.authorization!==`Bearer ${secret}`) fail(401,'Niet toegestaan.');
   const now=new Date(), today=amsterdamParts(now).day, horizon=nextWorkdayEnd(now);
