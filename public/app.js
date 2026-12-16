@@ -1193,7 +1193,8 @@
     } catch (error) { staffToast(error.message, true); }
     finally { staffBusy = false; await refreshStaff(false); }
   }
-  var invData = null, invEditing = "", invAdding = false, invBusy = false;
+  var invData = null, invEditing = "", invAdding = false, invBusy = false, invAddPreset = "";
+  var prodAdding = false, prodCategories = null, prodPhoto = null;
   var STATUS_LABEL = {inzetbaar: "Inzetbaar", concept: "Concept", buiten_gebruik: "Buiten gebruik", afgevoerd: "Afgevoerd"};
   var STATUS_COLOR = {inzetbaar: "#2e9d6a", concept: "#e2b400", buiten_gebruik: "#d9694f", afgevoerd: "#bbb"};
   function invToday() { var d = new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
@@ -1292,7 +1293,8 @@
     var form = el("inv-add");
     form.classList.toggle("hidden", !invAdding);
     if (!invAdding || !invData) return;
-    var first = el("inv-product").value || (invData.products[0] && invData.products[0].id) || "";
+    var first = invAddPreset || el("inv-product").value || (invData.products[0] && invData.products[0].id) || "";
+    invAddPreset = "";
     form.innerHTML = '<h3>Nieuw exemplaar</h3><div class="inv-form">' +
       '<label>Product<select name="product_id">' + invData.products.map(function (p) { return '<option value="' + esc(p.id) + '"' + (p.id === first ? " selected" : "") + '>' + esc(p.name) + '</option>'; }).join("") + '</select></label>' +
       '<label>Nummer<input name="code" required maxlength="80" value="' + esc(suggestCode(first)) + '"></label>' +
@@ -1303,6 +1305,100 @@
       '<div class="row-actions"><button type="submit" class="primary-button">Toevoegen</button><button type="button" class="secondary-button" id="inv-add-cancel">Annuleren</button></div></div>';
     form.elements.product_id.addEventListener("change", function () { form.elements.code.value = suggestCode(form.elements.product_id.value); });
     el("inv-add-cancel").addEventListener("click", function () { invAdding = false; renderAddForm(); });
+  }
+  // ---- Nieuw product: rij in blad Producten van de spreadsheet, foto rechtstreeks naar de opslag van het systeem. ----
+  async function renderProductForm() {
+    var form = el("prod-add");
+    form.classList.toggle("hidden", !prodAdding);
+    if (!prodAdding) return;
+    if (!prodCategories) {
+      form.innerHTML = '<p class="quiet">Categorieën ophalen uit de spreadsheet…</p>';
+      try { prodCategories = (await post("/api/staff/request-action", {action: "product_form"})).categories; }
+      catch (error) { form.innerHTML = '<p class="quiet">' + esc(error.message) + '</p><button type="button" class="secondary-button" id="prod-add-cancel">Sluiten</button>'; el("prod-add-cancel").addEventListener("click", closeProductForm); return; }
+      if (!prodAdding) return;
+    }
+    prodPhoto = null;
+    form.innerHTML = '<h3>Nieuw product</h3><p class="quiet">Het product komt als nieuwe rij in het blad Producten van de spreadsheet. Daarna voeg je er een exemplaar aan toe.</p><div class="inv-form">' +
+      '<label class="full">Naam *<input name="name" required maxlength="120" placeholder="Bijvoorbeeld Polar Verity Sense"></label>' +
+      '<label>Categorie *<select name="category_id" required><option value="">Kies…</option>' + prodCategories.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>'; }).join("") + '</select></label>' +
+      '<label class="full">Beschrijving *<textarea name="description" required maxlength="2000" rows="3"></textarea></label>' +
+      '<div class="full prod-photo"><div class="prod-preview" id="prod-preview">Nog geen foto</div><label>Foto *<input type="file" name="photo" accept="image/jpeg,image/png,image/webp"><small>Liefst een product op een witte of lege achtergrond. Het systeem maakt er een vierkante foto van met een witte rand.</small></label></div>' +
+      '<p class="prod-section">Optioneel</p>' +
+      '<label class="full">Korte zin<input name="one_liner" maxlength="160" placeholder="Bijvoorbeeld: Meet je hartslag tijdens elke beweging."><small>Staat op de productkaart in de catalogus.</small></label>' +
+      '<label class="full">Toepassing in onderwijs<textarea name="education" maxlength="1000" rows="2"></textarea></label>' +
+      '<label class="full">YouTube-link<input name="youtube_url" type="url" maxlength="200" placeholder="https://www.youtube.com/watch?v=…"></label>' +
+      '<p class="prod-section">Instellingen</p>' +
+      '<label>Tablet nodig<select name="tablet_rule"><option value="geen">Geen</option><option value="optioneel">Optioneel (iPad standaard aan)</option><option value="verplicht">Verplicht</option></select></label>' +
+      '<label class="check"><input type="checkbox" name="featured"> Uitgelicht in de catalogus</label>' +
+      '<label class="check"><input type="checkbox" name="visible"> Direct zichtbaar in de catalogus</label>' +
+      '<label class="full">Let op bij dit product<textarea name="notice" maxlength="600" rows="2" placeholder="Leeg laten als er niets bijzonders is."></textarea></label>' +
+      '<label class="full">Tekst bij het vinkje<input name="notice_ack" maxlength="300" placeholder="Ik heb dit gelezen."><small>De lener moet dit aanvinken voordat de aanvraag verstuurd kan worden.</small></label>' +
+      '<div class="row-actions"><button type="submit" class="primary-button">Product toevoegen</button><button type="button" class="secondary-button" id="prod-add-cancel">Annuleren</button></div></div>';
+    el("prod-add-cancel").addEventListener("click", closeProductForm);
+    form.elements.photo.addEventListener("change", function () { prepareProductPhoto(form.elements.photo.files[0]); });
+    form.elements.name.focus();
+  }
+  function closeProductForm() { prodAdding = false; prodPhoto = null; renderProductForm(); }
+  // Foto vierkant maken (1000 x 1000, witte achtergrond, product passend in het midden) en als JPEG klaarzetten.
+  function prepareProductPhoto(file) {
+    var box = el("prod-preview");
+    prodPhoto = null;
+    if (!file) { box.textContent = "Nog geen foto"; return; }
+    if (!/^image\/(jpeg|png|webp)$/.test(file.type)) { box.textContent = "Kies een JPG, PNG of WebP"; return staffToast("Kies een foto als JPG, PNG of WebP.", true); }
+    box.textContent = "Foto verwerken…";
+    var url = URL.createObjectURL(file), img = new Image();
+    img.onload = function () {
+      var size = 1000, pad = 40, canvas = document.createElement("canvas");
+      canvas.width = size; canvas.height = size;
+      var ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, size, size);
+      var scale = Math.min((size - 2 * pad) / img.naturalWidth, (size - 2 * pad) / img.naturalHeight);
+      var w = img.naturalWidth * scale, h = img.naturalHeight * scale;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+      URL.revokeObjectURL(url);
+      canvas.toBlob(function (blob) {
+        if (!blob) { box.textContent = "Foto lukt niet"; return; }
+        prodPhoto = blob;
+        box.innerHTML = '<img alt="Voorbeeld van de productfoto" src="' + canvas.toDataURL("image/jpeg", 0.7) + '">';
+      }, "image/jpeg", 0.88);
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); box.textContent = "Foto lukt niet"; staffToast("Deze foto kan niet worden geopend. Probeer een andere.", true); };
+    img.src = url;
+  }
+  async function submitProduct(event) {
+    event.preventDefault();
+    if (invBusy) return;
+    var form = el("prod-add"), f = form.elements, button = form.querySelector("button[type=submit]");
+    if (!f.name.value.trim()) return staffToast("Vul de naam in.", true);
+    if (!f.category_id.value) return staffToast("Kies een categorie.", true);
+    if (!f.description.value.trim()) return staffToast("Vul de beschrijving in.", true);
+    if (!prodPhoto) return staffToast("Voeg een foto toe.", true);
+    invBusy = true; button.disabled = true; button.textContent = "Foto uploaden…";
+    try {
+      var slot = await post("/api/staff/request-action", {action: "product_upload", name: f.name.value});
+      var upload = await fetch(slot.upload_url, {method: "PUT", headers: {"Content-Type": "image/jpeg", "x-upsert": "true"}, body: prodPhoto});
+      if (!upload.ok) throw new Error("De foto kon niet worden geüpload. Probeer het opnieuw.");
+      button.textContent = "Spreadsheet bijwerken…";
+      var name = f.name.value.trim();
+      var result = await post("/api/staff/request-action", {action: "product_add", product: {
+        id: slot.id, image_name: slot.image_name, name: name, category_id: f.category_id.value, description: f.description.value,
+        one_liner: f.one_liner.value, education: f.education.value, youtube_url: f.youtube_url.value, tablet_rule: f.tablet_rule.value,
+        featured: f.featured.checked, visible: f.visible.checked, notice: f.notice.value, notice_ack: f.notice_ack.value}});
+      prodAdding = false; prodPhoto = null; renderProductForm();
+      await loadInventory();
+      var known = invData && invData.products.some(function (p) { return p.id === result.id; });
+      if (known) {
+        invAddPreset = result.id; invAdding = true; renderAddForm();
+        el("inv-add").scrollIntoView({behavior: "smooth", block: "center"});
+        staffToast(name + " staat in de spreadsheet. Voeg nu een exemplaar toe, dan is het te lenen.");
+      } else {
+        staffToast(name + " staat in de spreadsheet. Over een paar minuten verschijnt het hier, daarna kun je een exemplaar toevoegen." + (result.warning ? " (" + result.warning + ")" : ""));
+      }
+    } catch (error) {
+      staffToast(error.message, true);
+      button.disabled = false; button.textContent = "Product toevoegen";
+    } finally { invBusy = false; }
   }
   async function unitAction(action, unit, button, message) {
     if (invBusy) return;
@@ -1321,7 +1417,9 @@
   }
   function bindInventory() {
     ["inv-search", "inv-product", "inv-status", "inv-show-retired"].forEach(function (id) { el(id).addEventListener(id === "inv-search" ? "input" : "change", renderInventory); });
-    el("inv-add-toggle").addEventListener("click", function () { invAdding = !invAdding; renderAddForm(); if (invAdding) el("inv-add").elements.code.focus(); });
+    el("inv-add-toggle").addEventListener("click", function () { invAdding = !invAdding; if (invAdding && prodAdding) closeProductForm(); renderAddForm(); if (invAdding) el("inv-add").elements.code.focus(); });
+    el("prod-add-toggle").addEventListener("click", function () { prodAdding = !prodAdding; if (prodAdding) { invAdding = false; renderAddForm(); } renderProductForm(); });
+    el("prod-add").addEventListener("submit", submitProduct);
     el("inv-summary").addEventListener("click", function (event) {
       var tile = event.target.closest("[data-inv-product]"); if (!tile) return;
       el("inv-product").value = el("inv-product").value === tile.dataset.invProduct ? "" : tile.dataset.invProduct;

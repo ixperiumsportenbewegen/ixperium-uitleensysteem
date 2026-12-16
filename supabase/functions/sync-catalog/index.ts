@@ -1,7 +1,7 @@
 import 'jsr:@supabase/functions-js/edge-runtime.d.ts';
 import { driveToken, exportXlsx, fileBytes, fileMetadata, imageFiles, sourceHash, GOOGLE_SHEET, type DriveFile } from './drive.ts';
 import { parseWorkbook } from './parse.ts';
-import { restoreMissing, writeUnit, readCells, writeCells, type UnitOp } from './sheets.ts';
+import { restoreMissing, writeUnit, readCells, writeCells, addProduct, readCategories, type UnitOp, type NewProduct } from './sheets.ts';
 
 const supabaseUrl = Deno.env.get('SUPABASE_URL') || '';
 const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
@@ -42,6 +42,14 @@ async function uploadImage(file: DriveFile, token: string): Promise<string> {
   }, body: bytes });
   if (!result.ok && result.status !== 409) throw new Error(`Afbeelding ${file.name} kon niet worden opgeslagen (${result.status}).`);
   return `${supabaseUrl}/storage/v1/object/public/catalog-images/${key.split('/').map(encodeURIComponent).join('/')}`;
+}
+
+// Foto die beheer rechtstreeks heeft geüpload (Voorraad > + Product toevoegen): catalog-images/products/uploads/<naam>.
+async function uploadedImageUrl(name: string): Promise<string> {
+  const url = `${supabaseUrl}/storage/v1/object/public/catalog-images/products/uploads/${encodeURIComponent(name)}`;
+  const result = await fetch(url, { method: 'HEAD' });
+  await result.body?.cancel();
+  return result.ok ? url : '';
 }
 
 async function recordError(hash: string, modified: string | undefined, message: string): Promise<void> {
@@ -116,11 +124,33 @@ async function unitChange(request: Request): Promise<Response> {
   }
 }
 
+// Nieuw product: categorieën ophalen of een rij toevoegen aan blad Producten.
+async function productChange(request: Request): Promise<Response> {
+  if (!(await isBackend(request)) && !(await authorized(request.headers.get('x-sync-secret') || '')))
+    return response({ error: 'Geen toegang.' }, 401);
+  let input: { action?: string; product?: NewProduct };
+  try { input = await request.json(); } catch { return response({ error: 'Ongeldige invoer.' }, 400); }
+  try {
+    const token = await driveToken(serviceAccount, true);
+    if (input.action === 'categories') return response({ ok: true, categories: await readCategories(workbookId, token) });
+    if (input.action !== 'add' || !input.product) return response({ error: 'Ongeldige productactie.' }, 400);
+    const p = input.product;
+    if (!(await uploadedImageUrl(p.image_name)) && !(await imageFiles(imageFolderId, token)).has(p.image_name))
+      return response({ error: 'De foto is niet gevonden. Upload hem opnieuw.' }, 409);
+    const metadata = await fileMetadata(workbookId, token);
+    if (metadata.mimeType !== GOOGLE_SHEET) return response({ error: 'De inventaris is geen Google Spreadsheet.' }, 409);
+    return response({ ok: true, result: await addProduct(workbookId, token, p) });
+  } catch (error) {
+    return response({ error: error instanceof Error ? error.message : String(error) }, 502);
+  }
+}
+
 Deno.serve(async request => {
   if (request.method !== 'POST') return response({ error: 'Alleen POST is toegestaan.' }, 405);
   if (!supabaseUrl || !serviceKey || !workbookId || !imageFolderId || !serviceAccount)
     return response({ error: 'Synchronisatie is nog niet volledig geconfigureerd.' }, 503);
   if (request.headers.get('x-unit-change') === '1') return unitChange(request);
+  if (request.headers.get('x-product-change') === '1') return productChange(request);
   // Handmatig 'Nu vernieuwen' vanuit beheer: zonder de wachttijd voor een stabiele opslag.
   const force = request.headers.get('x-force-sync') === '1';
   if (force ? !(await isBackend(request)) : !(await authorized(request.headers.get('x-sync-secret') || '')))
@@ -172,8 +202,11 @@ Deno.serve(async request => {
     const urls = new Map<string,string>();
     for (const name of snapshot.imageNames) {
       const image = images.get(name);
-      if (!image) throw new Error(`Producten!H: afbeelding ${name} ontbreekt in de gedeelde afbeeldingsmap.`);
-      urls.set(name, await uploadImage(image, token));
+      if (image) { urls.set(name, await uploadImage(image, token)); continue; }
+      // Niet in Drive: misschien rechtstreeks geüpload vanuit beheer.
+      const uploaded = await uploadedImageUrl(name);
+      if (!uploaded) throw new Error(`Producten!H: afbeelding ${name} ontbreekt in de gedeelde afbeeldingsmap.`);
+      urls.set(name, uploaded);
     }
     for (const product of snapshot.products) product.image_url = product.image_name ? urls.get(product.image_name) : '';
     const result = await database('rpc/publish_catalog_snapshot', 'POST', {
