@@ -15,6 +15,84 @@ function workshopFields(input){
 const UNIT_ACTIONS={unit_update:'update',unit_add:'add',unit_delete:'delete'};
 const SIGNATURE='\n\nGroet,\niXperium Sport en Bewegen';
 
+function serviceHeaders(extra){
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const headers={apikey:key,...extra};
+  if(!key.startsWith('sb_')) headers.Authorization=`Bearer ${key}`;
+  return headers;
+}
+async function syncNow(){
+  let result,data;
+  try{
+    result=await fetch(`${process.env.SUPABASE_URL}/functions/v1/sync-catalog`,{method:'POST',headers:serviceHeaders({'Content-Type':'application/json','x-force-sync':'1'}),body:'{}'});
+    data=await result.json().catch(()=>({}));
+  }catch(error){ fail(502,'De spreadsheet is niet bereikbaar. Probeer het zo opnieuw.'); }
+  if(result.status===401) fail(502,'Vernieuwen is niet toegestaan door de syncfunctie.');
+  if(data.state==='error') fail(422,'De spreadsheet bevat een fout: '+[].concat(data.error||[]).join(' ').slice(0,400));
+  if(data.state==='changed_during_download') fail(409,'De spreadsheet werd net bewerkt. Probeer het over een paar seconden opnieuw.');
+  if(!result.ok) fail(502,data.error||'Vernieuwen is niet gelukt.');
+  return data.state;
+}
+
+// ---- Nieuw product (Voorraad > + Product toevoegen): rij in blad Producten, foto rechtstreeks naar Supabase Storage. ----
+const TABLET_RULES=['geen','optioneel','verplicht'];
+export function productSlug(name){
+  const base=String(name||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60).replace(/-+$/,'');
+  return base?`ix-${base.replace(/^ix-/,'')}`:'';
+}
+async function productEdge(payload){
+  let result,data;
+  try{
+    result=await fetch(`${process.env.SUPABASE_URL}/functions/v1/sync-catalog`,{method:'POST',headers:serviceHeaders({'Content-Type':'application/json','x-product-change':'1'}),body:JSON.stringify(payload)});
+    data=await result.json().catch(()=>({}));
+  }catch(error){ fail(502,'De spreadsheet is niet bereikbaar. Probeer het zo opnieuw.'); }
+  if(!result.ok) fail(result.status>=500||result.status===401?502:409,data.error||'Het product toevoegen is niet gelukt.');
+  return data;
+}
+async function freeProductId(name){
+  const base=productSlug(name);
+  if(!base||base==='ix-') fail(400,'Geef het product een naam met letters of cijfers.');
+  const taken=new Set((await db('catalog_products',{query:'select=id'})).map(p=>p.id));
+  let id=base,n=2;
+  while(taken.has(id)) id=`${base}-${n++}`;
+  return id;
+}
+function text(value,max){ return String(value??'').trim().slice(0,max); }
+async function productAction(res,input){
+  if(input.action==='product_form') return json(res,200,{categories:(await productEdge({action:'categories'})).categories||[]});
+  if(input.action==='product_upload'){
+    const id=await freeProductId(input.name);
+    const image=`${id}-white.jpg`;
+    const path=`products/uploads/${image}`;
+    const r=await fetch(`${process.env.SUPABASE_URL}/storage/v1/object/upload/sign/catalog-images/${path}`,{method:'POST',headers:serviceHeaders({'Content-Type':'application/json','x-upsert':'true'}),body:'{}'});
+    const data=await r.json().catch(()=>({}));
+    if(!r.ok||!data.url) fail(502,'De foto kan nu niet worden geüpload. Probeer het zo opnieuw.');
+    return json(res,200,{id,image_name:image,upload_url:`${process.env.SUPABASE_URL}/storage/v1${data.url}`});
+  }
+  const p=input.product||{};
+  const product={
+    id:text(p.id,80), name:text(p.name,120), category_id:text(p.category_id,60), description:text(p.description,2000),
+    one_liner:text(p.one_liner,160), education:text(p.education,1000), youtube_url:text(p.youtube_url,200),
+    tablet_rule:TABLET_RULES.includes(p.tablet_rule)?p.tablet_rule:'geen', featured:p.featured===true, visible:p.visible===true,
+    notice:text(p.notice,600), notice_ack:text(p.notice_ack,300), image_name:text(p.image_name,120),
+  };
+  if(!product.name) fail(400,'Vul de naam in.');
+  if(!product.category_id) fail(400,'Kies een categorie.');
+  if(!product.description) fail(400,'Vul de beschrijving in.');
+  if(!/^ix-[a-z0-9]+(-[a-z0-9]+)*$/.test(product.id)||product.image_name!==`${product.id}-white.jpg`) fail(400,'Voeg eerst een foto toe.');
+  if(product.youtube_url && !/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(product.youtube_url)) fail(400,'De YouTube-link moet beginnen met https://www.youtube.com/ of https://youtu.be/.');
+  if(!product.notice) product.notice_ack='';
+  else if(!product.notice_ack) product.notice_ack='Ik heb dit gelezen.';
+  const taken=await db('catalog_products',{query:`select=id&id=eq.${encodeURIComponent(product.id)}`});
+  if(taken.length) fail(409,'Er bestaat al een product met deze naam. Upload de foto opnieuw, dan krijgt het een eigen ID.');
+  const added=await productEdge({action:'add',product});
+  // Meteen ophalen, zodat het product direct in beheer staat. Lukt dat niet, dan pakt de gewone sync het binnen een paar minuten op.
+  let state='pending', warning='';
+  try{ state=await syncNow(); }catch(error){ warning=error.message; }
+  return json(res,200,{ok:true,id:product.id,row:added.result&&added.result.row,state,warning});
+}
+
 async function productNames(){
   const rows=await db('catalog_products',{query:'select=id,name,tablet_mode'});
   const names=new Map(rows.map(p=>[p.id,p.name]));
@@ -28,7 +106,7 @@ function itemText(items,names){
 export default handle(async(req,res)=>{
   const me=await staffAccount(req), staff=me.email;
   const input=body(req);
-  const ADMIN_ONLY=[...Object.keys(UNIT_ACTIONS),'sync_now','closure_add','closure_delete','account_add','account_update','account_delete','account_invite'];
+  const ADMIN_ONLY=[...Object.keys(UNIT_ACTIONS),'sync_now','product_form','product_upload','product_add','closure_add','closure_delete','account_add','account_update','account_delete','account_invite'];
   if(ADMIN_ONLY.includes(input.action) && me.role!=='beheerder') fail(403,'Dit onderdeel is alleen voor beheerders.');
   if(String(input.action||'').startsWith('account_')) return accountAction(req,res,staff,input);
   // Voorraad: wijziging gaat via de syncfunctie naar de Google Spreadsheet en daarna naar het systeem.
@@ -55,21 +133,8 @@ export default handle(async(req,res)=>{
     return json(res,200,{ok:true,result:data.result});
   }
   // Voorraad nu ophalen uit de spreadsheet, zonder de gebruikelijke wachttijd.
-  if(input.action==='sync_now'){
-    const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const headers={apikey:key,'Content-Type':'application/json','x-force-sync':'1'};
-    if(!key.startsWith('sb_')) headers.Authorization=`Bearer ${key}`;
-    let result,data;
-    try{
-      result=await fetch(`${process.env.SUPABASE_URL}/functions/v1/sync-catalog`,{method:'POST',headers,body:'{}'});
-      data=await result.json().catch(()=>({}));
-    }catch(error){ fail(502,'De spreadsheet is niet bereikbaar. Probeer het zo opnieuw.'); }
-    if(result.status===401) fail(502,'Vernieuwen is niet toegestaan door de syncfunctie.');
-    if(data.state==='error') fail(422,'De spreadsheet bevat een fout: '+[].concat(data.error||[]).join(' ').slice(0,400));
-    if(data.state==='changed_during_download') fail(409,'De spreadsheet werd net bewerkt. Probeer het over een paar seconden opnieuw.');
-    if(!result.ok) fail(502,data.error||'Vernieuwen is niet gelukt.');
-    return json(res,200,{ok:true,state:data.state});
-  }
+  if(input.action==='sync_now') return json(res,200,{ok:true,state:await syncNow()});
+  if(input.action==='product_form'||input.action==='product_upload'||input.action==='product_add') return productAction(res,input);
   if(input.action==='create') return createForBorrower(req,res,staff,input);
   // Sluitingsperiodes (vakantie, studiedag) toevoegen of verwijderen.
   if(input.action==='closure_add'){

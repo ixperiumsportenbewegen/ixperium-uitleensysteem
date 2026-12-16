@@ -278,3 +278,10 @@ body:has(.cart-bar:not(.hidden)) main{padding-bottom:7rem}
 .workshop-where .workshop-place{flex:1 1 100%}
 .workshop-where .line-note{flex:1 1 100%;margin:0}
 .workshop-where .radio-choice{flex-direction:row!important;font-size:.92rem}.workshop-where .radio-choice input{width:auto!important;min-height:0}
+
+.inv-head-actions{display:flex;gap:.5rem;flex-wrap:wrap;flex:none}.inv-head-actions button{white-space:nowrap}
+.inv-form textarea{min-height:76px;border:1px solid #ddd3e3;border-radius:.55rem;padding:.45rem .6rem;background:#fff;font:inherit;font-weight:400;resize:vertical}
+.inv-form label small{font-weight:400;color:var(--muted)}.inv-form .check{flex-direction:row;align-items:center;gap:.5rem}.inv-form .check input{min-height:0;width:auto;accent-color:var(--purple)}
+.prod-photo{display:flex;gap:1rem;align-items:center}.prod-photo .prod-preview{width:120px;height:120px;flex:none;border:1px dashed #cdbfd6;border-radius:.7rem;background:#fff;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.75rem;text-align:center;overflow:hidden}.prod-photo .prod-preview img{width:100%;height:100%;object-fit:contain}
+.prod-section{grid-column:1/-1;margin:.4rem 0 0;font-size:.8rem;text-transform:uppercase;letter-spacing:.08em;color:var(--purple)}
+@media(max-width:800px){.inv-head-actions{margin-top:.8rem}.inv-head-actions button{margin-top:0}}
