@@ -95,7 +95,7 @@ async function report(fromDay,toDay){
   if(!ok(fromDay)||!ok(toDay)||toDay<fromDay) return {error:'Kies een geldige periode.'};
   const next=new Date(Date.parse(`${toDay}T12:00:00Z`)+86400000).toISOString().slice(0,10);
   const from=amsterdamTime(fromDay,0), to=amsterdamTime(next,0);
-  const f='id,kind,code,borrower_name,borrower_email,pickup_at,return_at,issued_at,returned_at,return_note,status,created_by,purpose,created_at';
+  const f='id,kind,code,borrower_name,borrower_email,borrower_hash,borrower_type,pickup_at,return_at,issued_at,returned_at,return_note,status,created_by,purpose,created_at';
   const loans=await db('loan_requests',{query:`select=${f}&status=eq.returned&pickup_at=gte.${from}&pickup_at=lt.${to}&order=pickup_at.asc&limit=5000`});
   const lost=await db('loan_requests',{query:`select=status&status=in.(cancelled,rejected,unavailable)&created_at=gte.${from}&created_at=lt.${to}&limit=5000`});
   const ids=loans.map(r=>r.id);
@@ -127,8 +127,12 @@ async function report(fromDay,toDay){
     loanDays+=d; unitsLent+=myUnits.length||own.reduce((n,i)=>n+i.quantity,0);
     if(tabletUnits.length) tablets++;
     if(r.created_by) byStaff++;
+    // Geanonimiseerde reserveringen (na afloop van het kalenderjaar) hebben geen e-mail meer,
+    // wel een vaste code per lener en het soort lener.
     const email=(r.borrower_email||'').toLowerCase();
-    if(r.kind!=='workshop') borrowers.set(email,(borrowers.get(email)||0)+1);
+    const who=r.borrower_hash?'#'+r.borrower_hash:email;
+    const type=r.borrower_type||kind(email);
+    if(r.kind!=='workshop'){const b=borrowers.get(who)||{n:0,type};b.n++;borrowers.set(who,b);}
     const month=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Amsterdam',year:'numeric',month:'2-digit'}).format(new Date(r.pickup_at));
     perMonth.set(month,(perMonth.get(month)||0)+1);
     const purpose=(r.purpose||'').trim();
@@ -138,7 +142,7 @@ async function report(fromDay,toDay){
       const p=prod.get(i.product_id)||{name:i.product_id,category_name:'Onbekend'};
       const e=perProduct.get(i.product_id)||{id:i.product_id,name:p.name,category:p.category_name||'Onbekend',loans:0,units:0,unit_days:0};
       e.loans++; e.units+=i.quantity; e.unit_days+=i.quantity*d; perProduct.set(i.product_id,e);
-      rows.push({code:r.code,name:r.borrower_name,email:r.borrower_email,type:r.kind==='workshop'?'workshop':kind(email),product:p.name,category:p.category_name||'',
+      rows.push({code:r.code,name:r.borrower_name,email:r.borrower_email,type:r.kind==='workshop'?'workshop':type,product:p.name,category:p.category_name||'',
         quantity:i.quantity,units:myUnits.filter(u=>u.product_id===i.product_id).map(u=>u.code).join(' '),tablet:tabletUnits.map(u=>u.code).join(' '),
         picked_up:start,returned:r.returned_at,planned_return:r.return_at,days:d,on_time:!isLate,days_late:isLate?Math.round(lateBy*10)/10:0,
         note:r.return_note||'',placed_by:r.created_by||'lener zelf',purpose});
@@ -148,12 +152,12 @@ async function report(fromDay,toDay){
   const products=[...perProduct.values()].map(p=>({...p,unit_days:Math.round(p.unit_days*10)/10,stock:stock.get(p.id)||0,
     occupancy:stock.get(p.id)&&periodDays?Math.round(1000*p.unit_days/(stock.get(p.id)*periodDays))/10:null})).sort((a,b)=>b.loans-a.loans);
   const categories=new Map();for(const p of products){const c=categories.get(p.category)||{name:p.category,loans:0,units:0,unit_days:0};c.loans+=p.loans;c.units+=p.units;c.unit_days=Math.round((c.unit_days+p.unit_days)*10)/10;categories.set(p.category,c);}
-  const types={medewerker:0,student:0,overig:0};for(const e of borrowers.keys()) types[kind(e)]++;
+  const types={medewerker:0,student:0,overig:0};for(const b of borrowers.values()) types[b.type]=(types[b.type]||0)+1;
   const count=s=>lost.filter(x=>x.status===s).length;
   return {from:fromDay,to:toDay,
     totals:{loans:loans.length,units:unitsLent,borrowers:borrowers.size,loan_days:Math.round(loanDays*10)/10,avg_days:loans.length?Math.round(10*loanDays/loans.length)/10:0},
     products,categories:[...categories.values()].sort((a,b)=>b.loans-a.loans),
-    borrowers:{...types,returning:[...borrowers.values()].filter(n=>n>1).length},
+    borrowers:{...types,returning:[...borrowers.values()].filter(b=>b.n>1).length},
     months:[...perMonth.entries()].sort().map(([month,loans])=>({month,loans})),
     quality:{on_time:onTime,late,avg_days_late:late?Math.round(10*lateDays/late)/10:0,notes},
     demand:{cancelled:count('cancelled'),rejected:count('rejected'),unavailable:count('unavailable')},
