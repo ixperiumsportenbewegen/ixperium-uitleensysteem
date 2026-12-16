@@ -181,12 +181,12 @@ export default handle(async(req,res)=>{
 // als een reservering die de lener zelf heeft bevestigd: zelfde regels, werklijst, mails en herinneringen.
 async function createForBorrower(req,res,staff,input){
   const {start,end}=period(input.start,input.end,{maxDays:null,allowPast:true}), items=itemList(input.items);
-  // Ophaalmoment in het verleden: het materiaal is al mee. Dan leggen we het direct vast als meegegeven.
-  // Workshop in het iXperium wordt nooit meegegeven: die blijft bevestigd tot Afronden.
-  const alreadyOut=new Date(start).getTime()<Date.now() && !(wf&&wf.workshop_location==='ixperium');
   // Workshop: geen lener, alleen een naam. Contact is de beheerder die hem inplant; er gaan geen mails uit.
   const workshop=input.kind==='workshop';
   const wf=workshop?workshopFields(input):null;
+  // Ophaalmoment in het verleden: het materiaal is al mee. Dan leggen we het direct vast als meegegeven.
+  // Workshop in het iXperium wordt nooit meegegeven: die blijft bevestigd tot Afronden.
+  const alreadyOut=new Date(start).getTime()<Date.now() && !(wf&&wf.workshop_location==='ixperium');
   const name=String(input.name||'').trim(), email=workshop?staff:String(input.email||'').trim().toLowerCase();
   if(workshop && (name.length<2 || name.length>120)) fail(400,'Vul de naam van de workshop in.');
   if(!workshop && (name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email))) fail(400,'Vul de naam en het HAN-e-mailadres van de lener in.');
