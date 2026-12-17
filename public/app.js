@@ -605,9 +605,21 @@
     var mode = product.tablet_mode || "none";
     var tablet = mode === "optional" ? '<label class="tablet-edit"><input name="lt" type="checkbox"' + (line.tablet ? " checked" : "") + dis + '> iPad meegeven</label>' : (mode === "required" ? '<p class="quiet line-note">Tablet gaat verplicht mee.</p>' : "");
     var busy = (opts.busy && opts.busy[line.product_id]) || [], own = opts.own || [];
-    var picker = product.units && !opts.disabled ? '<details class="line-units"' + (units.length ? " open" : "") + '><summary>Specifiek exemplaar kiezen' + (units.length ? " (" + units.length + ")" : "") + '</summary><div class="unit-picker new-units">' + product.units.map(function (u) {
-      var isBusy = busy.indexOf(u.code) >= 0 && own.indexOf(u.code) < 0, on = units.indexOf(u.code) >= 0;
-      return '<label class="unit-option' + (isBusy ? " busy" : "") + '"><input type="checkbox" name="lu" value="' + esc(u.code) + '"' + (on ? " checked" : "") + (isBusy && !on ? " disabled" : "") + '> <span><b>' + esc(u.code) + '</b>' + (isBusy ? ' <em>bezet</em>' : "") + '<small>' + esc(u.apps || "Geen extra apps of licenties") + '</small></span></label>';
+    // Meegegeven: alle exemplaren tonen (ook als er maar één inzetbaar is) plus wat de lener nu heeft, ook als dat niet inzetbaar is.
+    var pickList = product.units;
+    if (opts.issued && line.product_id !== "ix-ipad") {
+      pickList = (product.all_units || product.units || []).slice();
+      (opts.ownUnits || []).forEach(function (u) {
+        if (u.product_id === line.product_id && !pickList.some(function (x) { return x.code === u.code; })) pickList.push({code: u.code, apps: "", broken: u.ok === false, status: u.status});
+      });
+      pickList.sort(function (a, b) { return a.code.localeCompare(b.code); });
+      if (pickList.length < 2) pickList = null;
+    } else if (opts.issued) pickList = null;
+    var picker = pickList && !opts.disabled ? '<details class="line-units"' + (units.length ? " open" : "") + '><summary>' + (opts.issued ? "Exemplaren (vink aan wat de lener heeft of krijgt)" : "Specifiek exemplaar kiezen") + (units.length ? " (" + units.length + ")" : "") + '</summary><div class="unit-picker new-units">' + pickList.map(function (u) {
+      var isOwn = own.indexOf(u.code) >= 0;
+      var isBusy = busy.indexOf(u.code) >= 0 && !isOwn, on = units.indexOf(u.code) >= 0;
+      var tag = (opts.issued && isOwn ? ' <em class="own">nu bij lener</em>' : "") + (u.broken ? ' <em>' + esc(STATUS_LABEL[u.status] || "niet inzetbaar") + '</em>' : "") + (isBusy ? ' <em>bezet</em>' : "");
+      return '<label class="unit-option' + (isBusy ? " busy" : "") + '"><input type="checkbox" name="lu" value="' + esc(u.code) + '"' + (on ? " checked" : "") + (isBusy && !on ? " disabled" : "") + '> <span><b>' + esc(u.code) + '</b>' + tag + '<small>' + esc(u.apps || (u.broken ? "Alleen terugzetten als het toch mee blijft" : "Geen extra apps of licenties")) + '</small></span></label>';
     }).join("") + '</div></details>' : "";
     return '<div class="line-row" data-line="' + index + '"><label>Product <select name="lp"' + dis + '>' + options + '</select></label>' +
       '<label class="line-qty">Aantal <input name="lq" type="number" min="1" max="20" value="' + esc(units.length || line.quantity || 1) + '"' + (units.length ? " disabled" : dis) + '></label>' +
@@ -661,15 +673,21 @@
       if (rm && lines.length > 1) { lines.splice(Number(rm.dataset.lineRemove), 1); redraw(box, lines); }
     });
   }
-  var editBusy = {};
+  var editBusy = {}, editInitial = {};
   async function loadEditBusy(req) {
     editBusy = {};
     try {
-      var data = await api("/api/availability?start=" + encodeURIComponent(new Date(req.start).toISOString()) + "&end=" + encodeURIComponent(new Date(req.end).toISOString()));
+      // Meegegeven: alleen vanaf nu telt of een exemplaar vrij is.
+      var from = req.status === "issued" ? new Date(Math.max(Date.now(), new Date(req.start).getTime())) : new Date(req.start);
+      var to = new Date(Math.max(new Date(req.end).getTime(), from.getTime() + 60000));
+      var data = await api("/api/availability?start=" + encodeURIComponent(from.toISOString()) + "&end=" + encodeURIComponent(to.toISOString()));
       Object.keys(data.availability || {}).forEach(function (id) { editBusy[id] = data.availability[id].busy || []; });
     } catch (error) { editBusy = {}; }
     var box = document.querySelector('[data-edit-form="' + req.id + '"] [data-lines]');
-    if (box) box.innerHTML = linesHtml(readLines(box), {busy: editBusy, own: req.units.map(function (u) { return u.code; })});
+    if (box) box.innerHTML = linesHtml(readLines(box), editOpts(req));
+  }
+  function editOpts(req) {
+    return {busy: editBusy, issued: req.status === "issued", ownUnits: req.units, own: req.units.map(function (u) { return u.code; })};
   }
   // Workshopvelden: plek (iXperium of extern met adres) en collega. Gebruikt bij inplannen, kopiëren en wijzigen.
   function workshopFieldsHtml(w) {
@@ -699,11 +717,15 @@
   }
   function editForm(req) {
     var issued = req.status === "issued";
-    var lines = req.items.map(function (i) { return {product_id: i.product_id, name: i.name, quantity: i.quantity, tablet: i.optional, units: i.units || []}; });
+    var lines = req.items.map(function (i) {
+      // Meegegeven: de exemplaren die de lener nu heeft staan aangevinkt. Wisselen = de ene uit, de andere aan.
+      var units = issued && i.product_id !== "ix-ipad" ? req.units.filter(function (u) { return u.product_id === i.product_id; }).map(function (u) { return u.code; }) : (i.units || []);
+      return {product_id: i.product_id, name: i.name, quantity: i.quantity, tablet: i.optional, units: units};
+    });
     return '<form class="edit-form" data-edit-form="' + esc(req.id) + '">' +
-      (issued ? '<p class="quiet">Deze reservering is al meegegeven. Je kunt alleen het inlevermoment aanpassen.</p>' : "") +
+      (issued ? '<p class="quiet span-2">Deze reservering is al meegegeven. Het ophaalmoment ligt vast. Je kunt producten, aantallen en exemplaren aanpassen (bijv. een exemplaar wisselen) en het inlevermoment. Exemplaren die je uitvinkt komen direct weer vrij; zet een kapot exemplaar daarna in Voorraad op niet inzetbaar.</p>' : "") +
       (req.kind === "workshop" ? workshopFieldsHtml(req) : "") +
-      '<div class="line-editor span-2" data-lines>' + linesHtml(lines, {disabled: issued, busy: editBusy, own: req.units.map(function (u) { return u.code; })}) + '</div>' +
+      '<div class="line-editor span-2" data-lines>' + linesHtml(lines, editOpts(req)) + '</div>' +
       '<label>Ophalen <input name="start" type="datetime-local" value="' + esc(amsInput(req.start)) + '" ' + (issued ? "disabled" : "") + '></label>' +
       '<label>Inleveren <input name="end" type="datetime-local" value="' + esc(amsInput(req.end)) + '"></label>' +
       '<div class="edit-buttons"><button type="submit" class="primary-button">Wijziging opslaan</button><button type="button" class="secondary-button" data-edit-cancel>Annuleren</button></div></form>';
@@ -1086,13 +1108,18 @@
     button.disabled = true;
     try {
       var payload = {id: id, action: "modify", start: new Date(start).toISOString(), end: new Date(end).toISOString()};
-      if (!req || req.status !== "issued") payload.items = lineItems(form.querySelector("[data-lines]"));
+      payload.items = lineItems(form.querySelector("[data-lines]"));
+      if (req && req.status === "issued") {
+        // Meegegeven en niets aan de regels veranderd: alleen het inlevermoment doorgeven.
+        if (editInitial[id] && JSON.stringify(payload.items) === editInitial[id]) delete payload.items;
+      }
       if (req && req.kind === "workshop" && form.querySelector("input[name=wloc]:checked")) workshopPayload(form, payload);
       var result = await post("/api/staff/request-action", payload);
       editingId = "";
       mailDraft = result.draft ? {id: id, subject: result.draft.subject, body: result.draft.body} : null;
       if (!result.draft) staffToast("Wijziging opgeslagen.");
       if (result.units_changed && req && req.status === "confirmed") staffToast("Opgeslagen. Er zijn andere exemplaren gekozen, dus de reservering staat weer bij Klaarleggen.");
+      if (result.swap) staffToast("Opgeslagen." + (result.swap.added.length ? " Meegeven: " + result.swap.added.join(", ") + "." : "") + (result.swap.returned.length ? " Terug en weer vrij: " + result.swap.returned.join(", ") + "." : ""));
       staffData = await api("/api/staff/requests");
       rerenderStaff();
     } catch (error) { staffToast(error.message, true); button.disabled = false; }
@@ -1166,7 +1193,14 @@
   }
   async function staffAction(id, action, button) {
     if (action === "copy") { var src = staffData.requests.find(function (r) { return r.id === id; }); if (src) copyWorkshop(src); return; }
-    if (action === "edit") { editingId = id; mailDraft = null; editBusy = {}; rerenderStaff(); var editReq = staffData.requests.find(function (r) { return r.id === id; }); if (editReq && editReq.status !== "issued") loadEditBusy(editReq); return; }
+    if (action === "edit") {
+      editingId = id; mailDraft = null; editBusy = {}; rerenderStaff();
+      var editReq = staffData.requests.find(function (r) { return r.id === id; });
+      var editBox = document.querySelector('[data-edit-form="' + id + '"] [data-lines]');
+      try { editInitial[id] = editBox ? JSON.stringify(lineItems(editBox)) : ""; } catch (e) { editInitial[id] = ""; }
+      if (editReq) loadEditBusy(editReq);
+      return;
+    }
     var noteInput = document.querySelector('[data-note-for="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
     var note = noteInput ? noteInput.value.trim() : "";
     var isWorkshop = !!(staffData && staffData.requests.some(function (r) { return r.id === id && r.kind === "workshop"; }));

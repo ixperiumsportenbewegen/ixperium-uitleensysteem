@@ -44,9 +44,11 @@ export default handle(async(req,res)=>{
   const usable=await db('inventory_units',{query:'select=product_id,code,apps&source_status=eq.inzetbaar&temporarily_blocked=eq.false&order=code.asc'});
   const counts=usable.reduce((m,u)=>m.set(u.product_id,(m.get(u.product_id)||0)+1),new Map());
   const products=catalog.filter(p=>p.catalog_visible&&p.content_approved&&counts.get(p.id)).map(p=>({id:p.id,name:p.name,total:counts.get(p.id),tablet_mode:p.tablet_mode,
-    units:counts.get(p.id)>1?usable.filter(u=>u.product_id===p.id).map(u=>({code:u.code,apps:u.apps||''})):null}));
+    units:counts.get(p.id)>1?usable.filter(u=>u.product_id===p.id).map(u=>({code:u.code,apps:u.apps||''})):null,
+    // Alle inzetbare exemplaren, ook als er maar één is: nodig om bij een meegegeven reservering te kunnen wisselen.
+    all_units:usable.filter(u=>u.product_id===p.id).map(u=>({code:u.code,apps:u.apps||''}))}));
   const unitIds=[...new Set(allocations.map(a=>a.unit_id))];
-  const units=unitIds.length?await db('inventory_units',{query:`select=id,code,source_status,temporarily_blocked,updated_at&id=in.(${unitIds.join(',')})`}):[];
+  const units=unitIds.length?await db('inventory_units',{query:`select=id,code,product_id,source_status,temporarily_blocked,updated_at&id=in.(${unitIds.join(',')})`}):[];
   const unitMap=new Map(units.map(u=>[u.id,u]));
   const closures=await closureList();
   json(res,200,{staff:email,me,now:new Date().toISOString(),products,closures:closures.map(c=>({id:c.id,start:c.starts_at,end:c.ends_at,reason:c.reason})),requests:rows.map(r=>({
@@ -70,7 +72,7 @@ function currentUnits(allocations,r){
 
 // Exemplaren bij een reservering, plus een melding als een exemplaar niet (meer) inzetbaar is.
 function unitInfo(list,unitMap,r){
-  const units=list.map(a=>{const u=unitMap.get(a.unit_id)||{};return {code:u.code||'Onbekend',status:u.source_status||'',ok:u.source_status==='inzetbaar'&&!u.temporarily_blocked,updated_at:u.updated_at};})
+  const units=list.map(a=>{const u=unitMap.get(a.unit_id)||{};return {code:u.code||'Onbekend',product_id:u.product_id||'',status:u.source_status||'',ok:u.source_status==='inzetbaar'&&!u.temporarily_blocked,updated_at:u.updated_at};})
     .sort((a,b)=>a.code.localeCompare(b.code));
   const broken=['pending','confirmed','issued'].includes(r.status)?units.filter(u=>!u.ok):[];
   const ack=r.unit_issue_ack_at?new Date(r.unit_issue_ack_at).getTime():0;
@@ -117,7 +119,7 @@ async function report(fromDay,toDay){
   for(const r of loans){
     const own=items.filter(i=>i.request_id===r.id);
     const same=(x,y)=>new Date(x).getTime()===new Date(y).getTime();
-    const myUnits=[...new Map(allocs.filter(a=>a.request_id===r.id&&same(a.start_at,r.pickup_at)).map(a=>[a.unit_id,a])).values()].map(a=>unitById.get(a.unit_id)).filter(Boolean);
+    const myUnits=[...new Map(allocs.filter(a=>a.request_id===r.id&&same(a.start_at,r.pickup_at)&&same(a.end_at,r.return_at)).map(a=>[a.unit_id,a])).values()].map(a=>unitById.get(a.unit_id)).filter(Boolean);
     const tabletUnits=myUnits.filter(u=>prod.get(u.product_id)?.category_id==='tablets');
     const start=r.issued_at||r.pickup_at, end=r.returned_at||r.return_at;
     const d=Math.round(days(start,end)*10)/10;
