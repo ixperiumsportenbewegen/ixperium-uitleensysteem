@@ -99,8 +99,8 @@ async function productNames(){
   names.modes=new Map(rows.map(p=>[p.id,p.tablet_mode]));
   return names;
 }
-function itemText(items,names){
-  return (items||[]).map(i=>`- ${i.quantity}× ${names.get(i.product_id)||i.product_id}${needsTablet(names.modes?.get(i.product_id),i.optional_tablet)?' + iPad':''}${i.unit_codes&&i.unit_codes.length?` (${i.unit_codes.map(unitNumber).join(', ')})`:''}`).join('\n');
+function itemText(items,names,withUnits=true){
+  return (items||[]).map(i=>`- ${i.quantity}× ${names.get(i.product_id)||i.product_id}${needsTablet(names.modes?.get(i.product_id),i.optional_tablet)?' + iPad':''}${withUnits&&i.unit_codes&&i.unit_codes.length?` (${i.unit_codes.map(unitNumber).join(', ')})`:''}`).join('\n');
 }
 
 export default handle(async(req,res)=>{
@@ -191,11 +191,12 @@ export default handle(async(req,res)=>{
     // Workshop: plek en collega kunnen mee veranderen. Al meegegeven kan niet meer terug naar 'in het iXperium'.
     const wf=workshop&&input.workshop_location?workshopFields(input):null;
     if(wf && wf.workshop_location==='ixperium' && request.status==='issued' && request.workshop_location!=='ixperium') fail(409,'Deze workshop is al meegegeven. Neem het materiaal eerst in.');
-    // Meegegeven reserveringen: regels liggen vast, dus geen regellijst nodig.
+    // Meegegeven reserveringen: zonder regellijst verandert alleen het inlevermoment. Met regellijst kunnen
+    // ook producten en exemplaren veranderen (bijv. een exemplaar wisselen); het ophaalmoment blijft vast.
     const items=Array.isArray(input.items)&&input.items.length?itemList(input.items):[];
     let result;
     try { result=await rpc('staff_modify_request_items',{p_request_id:request.id,p_items:items,p_start:start.toISOString(),p_end:end.toISOString(),p_staff:staff}); }
-    catch(error){ const why=await unavailableText(items,start.toISOString(),end.toISOString(),{excludeRequestId:request.id}); fail(409,why||'Wijzigen lukt niet: in deze periode zijn niet genoeg exemplaren vrij, of de reservering kan niet meer worden aangepast.'); }
+    catch(error){ const from=request.status==='issued'?new Date(Math.max(Date.now(),start.getTime())):start; const why=items.length?await unavailableText(items,from.toISOString(),end.toISOString(),{excludeRequestId:request.id}):''; if(request.status==='issued'&&end.getTime()<=Date.now()) fail(409,'Kies een inlevermoment in de toekomst.'); fail(409,why||'Wijzigen lukt niet: in deze periode zijn niet genoeg exemplaren vrij, of de reservering kan niet meer worden aangepast.'); }
     if(wf){
       // Van extern naar het iXperium: klaarleggen vervalt.
       if(wf.workshop_location==='ixperium' && request.prepared_at){ wf.prepared_at=null; wf.prepared_by=null; }
@@ -203,15 +204,22 @@ export default handle(async(req,res)=>{
     }
     const names=await productNames();
     const lines=[];
-    const oldItems=itemText(result.old.items,names), newItems=itemText(result.new.items,names);
+    // Meegegeven: de exemplaren die de lener in handen heeft staan apart, dus de regels zonder exemplaarnummers.
+    const out=result.status==='issued';
+    const oldItems=itemText(result.old.items,names,!out), newItems=itemText(result.new.items,names,!out);
     if(oldItems!==newItems) lines.push(`Materiaal:\n${newItems}\n\nDat was:\n${oldItems}\n`); else lines.push(`Materiaal:\n${newItems}\n`);
+    const unitName=u=>`${names.get(u.product_id)||u.product_id} ${unitNumber(u.code)}`;
+    const oldCodes=(result.old.units||[]).map(u=>u.code), newCodes=(result.new.units||[]).map(u=>u.code);
+    const gone=(result.old.units||[]).filter(u=>!newCodes.includes(u.code)), added=(result.new.units||[]).filter(u=>!oldCodes.includes(u.code));
+    if(out && result.units_changed) lines.push(`Exemplaren:${added.length?`\nNieuw meegegeven: ${added.map(unitName).join(', ')}`:''}${gone.length?`\nTerug naar iXperium: ${gone.map(unitName).join(', ')}`:''}\n`);
     const samePickup=new Date(result.old.pickup_at).getTime()===new Date(result.new.pickup_at).getTime();
     const sameReturn=new Date(result.old.return_at).getTime()===new Date(result.new.return_at).getTime();
     lines.push(`Ophalen: ${dutchDate(result.new.pickup_at)}${samePickup?'':` (was ${dutchDate(result.old.pickup_at)})`}`);
     lines.push(`Inleveren: ${dutchDate(result.new.return_at)}${sameReturn?'':` (was ${dutchDate(result.old.return_at)})`}`);
     const draft={subject:`Je reservering ${result.code} is aangepast`,
       body:`Hoi ${result.name},\n\nWe hebben je reservering bij iXperium Sport en Bewegen aangepast. Dit zijn de nieuwe gegevens:\n\n${lines.join('\n')}\n\nKlopt er iets niet of past dit niet? Laat het ons dan weten.${SIGNATURE}`};
-    return json(res,200,{status:result.status,units_changed:result.units_changed,draft:workshop?null:draft});
+    const swap=out&&result.units_changed?{returned:gone.map(u=>u.code),added:added.map(u=>u.code)}:null;
+    return json(res,200,{status:result.status,units_changed:result.units_changed,swap,draft:workshop?null:draft});
   }
 
   const note=String(input.note||'').trim().slice(0,1000);
