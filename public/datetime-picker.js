@@ -7,7 +7,8 @@
  * Het oorspronkelijke veld blijft bestaan als verborgen veld met dezelfde id/naam en
  * dezelfde waarde (JJJJ-MM-DDTUU:MM), dus bestaande code die .value leest of zet en
  * naar "change" luistert, werkt ongewijzigd.
- * Leners: weekend, gesloten dagen en dagen in het verleden zijn niet te kiezen.
+ * Leners: weekend, gesloten dagen en dagen in het verleden zijn niet te kiezen; bij ophalen ook niets
+ *   vroeger dan de voorbereidingstijd (public/pickup-rule.js).
  * Beheer: alles kiesbaar, gesloten dagen zijn wel gemarkeerd.
  * Verandert de ophaaldatum, dan schuift het inlevermoment mee (dezelfde duur), net als in Outlook.
  */
@@ -161,7 +162,7 @@
     this.timeEl.addEventListener("blur", function () { self.commitTimeText(); self.close(); });
     this.list.addEventListener("click", function (e) {
       var b = e.target.closest("[data-time]");
-      if (b) { self.setParts(self.dateKey_(), b.dataset.time, true); self.close(); }
+      if (b && !b.disabled) { self.setParts(self.dateKey_(), b.dataset.time, true); self.close(); }
     });
 
     if (input.disabled) this.setDisabled(true);
@@ -195,6 +196,10 @@
   Picker.prototype.isEnd = function () { var p = this.pair(); return !!p && p.end === this; };
   Picker.prototype.isStart = function () { var p = this.pair(); return !!p && p.start === this; };
 
+  // Leners: vroegste ophaalmoment (public/pickup-rule.js), "" voor beheer of het inlevermoment.
+  Picker.prototype.earliest_ = function () {
+    return !this.staff && this.isStart() && window.ixperiumEarliestPickup ? window.ixperiumEarliestPickup() : "";
+  };
   Picker.prototype.dayInfo = function (k) {
     var info = (window.ixperiumDayInfo && window.ixperiumDayInfo(k)) || {};
     var d = fromKey(k), wd = d.getDay();
@@ -203,6 +208,7 @@
     var blocked = false;
     if (!this.staff) {
       if (closed || k < key(today())) blocked = true;
+      if (this.isStart() && k < this.earliest_().slice(0, 10)) blocked = true;
       if (this.isEnd()) { var s = this.pair().start.dateKey_(); if (s && k < s) blocked = true; }
     }
     return {closed: closed, blocked: blocked, reason: info.reason || (weekend ? "Weekend: balie gesloten" : "")};
@@ -354,11 +360,11 @@
     this.cal.classList.add("hidden");
     var p = this.pair(), dur = null;
     if (p && p.end === this && p.start.input.value && p.start.dateKey_() === this.dateKey_()) dur = toMin(p.start.timeVal());
-    var html = "";
+    var html = "", early = this.earliest_(), from = early && early.slice(0, 10) === this.dateKey_() ? toMin(early.slice(11, 16)) : 0;
     for (var m = OPEN_FROM; m <= OPEN_TO; m += STEP) {
       var t = pad(Math.floor(m / 60)) + ":" + pad(m % 60);
       var extra = dur != null && m > dur ? '<small>' + durText(m - dur) + "</small>" : "";
-      html += '<button type="button" role="option" data-time="' + t + '">' + timeText(m) + extra + "</button>";
+      html += '<button type="button" role="option" data-time="' + t + '"' + (m < from ? ' disabled title="Te kort van tevoren"' : "") + '>' + timeText(m) + extra + "</button>";
     }
     this.list.innerHTML = html;
     this.list.classList.remove("hidden");

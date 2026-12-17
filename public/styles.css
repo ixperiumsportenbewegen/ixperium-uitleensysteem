@@ -253,6 +253,7 @@ body:has(.cart-bar:not(.hidden)) main{padding-bottom:7rem}
 .dtp-list button:hover,.dtp-list button.focus{background:var(--soft)}
 .dtp-list button.sel{background:var(--purple);color:#fff;font-weight:800}
 .dtp-list button.sel small{color:#eadcf3}
+.dtp-list button:disabled{color:var(--muted);opacity:.45;cursor:not-allowed;background:none}
 @media(max-width:620px){.catalog-period .dtp{min-width:0}.catalog-period label{width:100%}}
 .cart-nav{display:inline-flex;align-items:center;gap:.35rem;padding:.6rem .85rem}.cart-nav .cart-icon{display:block}.cart-nav .count{margin-left:0;min-width:1.5rem;height:1.5rem;font-size:.78rem;font-weight:800}
 .cart-nav.bump{animation:cart-bump .45s ease}@keyframes cart-bump{0%,100%{transform:scale(1)}40%{transform:scale(1.22)}}

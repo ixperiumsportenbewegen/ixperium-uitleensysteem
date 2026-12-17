@@ -63,6 +63,9 @@
     var c = dayClosure(day);
     return c && c.full ? {closed: true, reason: "Gesloten" + (c.reason ? ": " + c.reason : "")} : (c ? {closed: false, reason: "Deels gesloten" + (c.reason ? ": " + c.reason : "")} : null);
   };
+  // Vroegste ophaalmoment voor leners (public/pickup-rule.js); beheer heeft geen minimum.
+  function earliestPickup() { return window.ixperiumEarliestPickup ? window.ixperiumEarliestPickup() : ""; }
+  function pickupOn(day) { var e = earliestPickup(), v = day + "T10:00"; return e && e > v ? e : v; }
   function nextWorkday(day) {
     var d = new Date(day + "T12:00:00");
     do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6);
@@ -362,10 +365,11 @@
         var weekday = d.toLocaleDateString("nl-NL", {weekday: "short"});
         var label = d.toLocaleDateString("nl-NL", {day: "numeric", month: "short"});
         var shut = dayClosure(day.date);
-        var closed = isWeekend(day.date) || !!(shut && shut.full);
+        var tooSoon = day.date < earliestPickup().slice(0, 10);
+        var closed = isWeekend(day.date) || !!(shut && shut.full) || tooSoon;
         var unknown = !closed && (product.total === null || day.free === null);
         var state = closed ? "gesloten" : (unknown ? "onbekend" : (day.free ? "vrij" : "niet vrij"));
-        var labelText = closed ? (shut && shut.reason ? "Gesloten: " + shut.reason : "Gesloten") : (shut ? "Deels gesloten" + (shut.reason ? " (" + shut.reason + ")" : "") + " · " : "") + (unknown ? "Beschikbaarheid nog niet bekend" : (day.free ? day.free + " vrij" : "Niet vrij"));
+        var labelText = tooSoon && !isWeekend(day.date) ? "Te kort van tevoren" : closed ? (shut && shut.reason ? "Gesloten: " + shut.reason : "Gesloten") : (shut ? "Deels gesloten" + (shut.reason ? " (" + shut.reason + ")" : "") + " · " : "") + (unknown ? "Beschikbaarheid nog niet bekend" : (day.free ? day.free + " vrij" : "Niet vrij"));
         return '<button type="button" class="day-card ' + (closed ? "full closed" : (unknown ? "unknown" : (day.free ? "" : "full"))) + '" ' + (closed ? "disabled " : "") + 'data-day="' + day.date + '" aria-label="' + esc(label + ": " + labelText) + '"><small>' + esc(weekday) + '</small><strong>' + esc(label) + '</strong><span>' + esc(labelText) + '</span><small class="sr-only">' + state + '</small></button>';
       }).join("");
     } catch (error) { if (request === calendarRequest) { el("day-strip").innerHTML = '<p class="quiet">Beschikbaarheid nog niet bekend.</p>'; showFeedback("week-feedback", "Het weekoverzicht kon niet worden geladen.", true); } }
@@ -378,6 +382,12 @@
     el("request-form").querySelector("button[type=submit]").disabled = true;
     if (!start || !end || end <= start || new Date(start).getTime() < Date.now() - 60000) {
       el("exact-availability").textContent = "Kies een toekomstig ophaalmoment en een later inlevermoment.";
+      el("exact-availability").classList.add("unavailable");
+      renderProducts();
+      return;
+    }
+    if (start < earliestPickup()) {
+      el("exact-availability").textContent = window.ixperiumPickupText + " Ophalen kan op zijn vroegst " + dateLabel(earliestPickup()) + ".";
       el("exact-availability").classList.add("unavailable");
       renderProducts();
       return;
@@ -1528,8 +1538,8 @@
       if (!button) return;
       var day = button.dataset.day;
       if (isWeekend(day)) return;
-      el("start-input").value = day + "T10:00";
-      el("end-input").value = nextWorkday(day) + "T10:00";
+      el("start-input").value = pickupOn(day);
+      el("end-input").value = nextWorkday(el("start-input").value.slice(0, 10)) + "T10:00";
       startLoan();
     });
     el("product-grid").addEventListener("click", function (event) {
@@ -1674,6 +1684,11 @@
     wireEvents();
     try { await loadBootstrap(); }
     catch (error) { showFeedback("request-feedback", "App kon niet laden: " + error.message, true); }
+    // Na het laden van de sluitingsdagen: standaard ophaalmoment niet vroeger dan de voorbereidingstijd toelaat.
+    if (el("start-input").value < earliestPickup()) {
+      el("start-input").value = earliestPickup();
+      el("end-input").value = nextWorkday(earliestPickup().slice(0, 10)) + "T10:00";
+    }
     var params = new URLSearchParams(window.location.search);
     var chosen = params.get("product");
     // Link vanaf de Smart Mirror: ?product=…&ophalen=JJJJ-MM-DDTUU:MM&inleveren=… (Nederlandse tijd).

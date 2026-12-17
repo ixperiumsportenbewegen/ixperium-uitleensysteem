@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,borrowerOverdue,dutchDate,needsTablet,locationName,assertNotClosed,itemsText,unavailableText} from '../lib/index.js';
+import {handle,json,body,period,itemList,db,rpc,randomToken,hash,sendEmail,origin,fail,borrowerOverdue,dutchDate,needsTablet,locationName,assertNotClosed,assertPickupNotTooSoon,itemsText,unavailableText} from '../lib/index.js';
 export default handle(async(req,res)=>{
   if(req.method==='GET'){
     const token=String(req.query.token||'');
@@ -15,6 +15,7 @@ export default handle(async(req,res)=>{
   }
   const input=body(req),{start,end}=period(input.start,input.end,{openingHours:true}),items=itemList(input.items);
   await assertNotClosed(start,end);
+  await assertPickupNotTooSoon(start);
   const name=String(input.name||'').trim(), email=String(input.email||'').trim().toLowerCase();
   if(name.length<2 || name.length>120 || !/^[^\s@]+@(student\.)?han\.nl$/.test(email)) fail(400,'Vul je naam en HAN-e-mailadres in.');
   await assertNoticesAcknowledged(items,input.acks);
